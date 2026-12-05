@@ -1,0 +1,92 @@
+[
+  {
+    "senderPatterns": ["HDFC", "HDFCBK", "HDFCBANK"],
+    "amountRegex": "INR\\s*([0-9,]+\\.?[0-9]*)",
+    "merchantRegex": "(?:at|from|to|@)\\s+([A-Za-z0-9\\s&'-]+)",
+    "dateRegex": "(\\d{2}/\\d{2}/\\d{4})"
+  },
+  {
+    "senderPatterns": ["ICICI", "ICICIBK", "ICICIBANK"],
+    "amountRegex": "INR\\s*([0-9,]+\\.?[0-9]*)",
+    "merchantRegex": "(?:at|from|to|@)\\s+([A-Za-z0-9\\s&'-]+)",
+    "dateRegex": "(\\d{2}/\\d{2}/\\d{4})"
+  },
+  {
+    "senderPatterns": ["SBI", "SBIBK", "STATEBANK"],
+    "amountRegex": "INR\\s*([0-9,]+\\.?[0-9]*)",
+    "merchantRegex": "(?:at|from|to|@)\\s+([A-Za-z0-9\\s&'-]+)",
+    "dateRegex": "(\\d{2}/\\d{2}/\\d{4})"
+  },
+  {
+    "senderPatterns": ["AXIS", "AXISBK", "AXISBANK"],
+    "amountRegex": "INR\\s*([0-9,]+\\.?[0-9]*)",
+    "merchantRegex": "(?:at|from|to|@)\\s+([A-Za-z0-9\\s&'-]+)",
+    "dateRegex": "(\\d{2}/\\d{2}/\\d{4})"
+  },
+  {
+    "senderPatterns": ["KOTAK", "KOTAKBK", "KOTAKBANK"],
+    "amountRegex": "INR\\s*([0-9,]+\\.?[0-9]*)",
+    "merchantRegex": "(?:at|from|to|@)\\s+([A-Za-z0-9\\s&'-]+)",
+    "dateRegex": "(\\d{2}/\\d{2}/\\d{4})"
+  },
+  {
+    "senderPatterns": ["IDFC", "IDFCBK", "IDFCBANK"],
+    "amountRegex": "INR\\s*([0-9,]+\\.?[0-9]*)",
+    "merchantRegex": "(?:at|from|to|@)\\s+([A-Za-z0-9\\s&'-]+)",
+    "dateRegex": "(\\d{2}/\\d{2}/\\d{4})"
+  },
+  {
+    "senderPatterns": ["INDUSIND", "INDUSINDBK"],
+    "amountRegex": "INR\\s*([0-9,]+\\.?[0-9]*)",
+    "merchantRegex": "(?:at|from|to|@)\\s+([A-Za-z0-9\\s&'-]+)",
+    "dateRegex": "(\\d{2}/\\d{2}/\\d{4})"
+  },
+  {
+    "senderPatterns": ["YES", "YESBK", "YESBANK"],
+    "amountRegex": "INR\\s*([0-9,]+\\.?[0-9]*)",
+    "merchantRegex": "(?:at|from|to|@)\\s+([A-Za-z0-9\\s&'-]+)",
+    "dateRegex": "(\\d{2}/\\d{2}/\\d{4})"
+  },
+  {
+    "senderPatterns": ["RBL", "RBLBK", "RBLBANK"],
+    "amountRegex": "INR\\s*([0-9,]+\\.?[0-9]*)",
+    "merchantRegex": "(?:at|from|to|@)\\s+([A-Za-z0-9\\s&'-]+)",
+    "dateRegex": "(\\d{2}/\\d{2}/\\d{4})"
+  },
+  {
+    "senderPatterns": ["FEDERAL", "FEDERALBK", "FEDERALBANK"],
+    "amountRegex": "INR\\s*([0-9,]+\\.?[0-9]*)",
+    "merchantRegex": "(?:at|from|to|@)\\s+([A-Za-z0-9\\s&'-]+)",
+    "dateRegex": "(\\d{2}/\\d{2}/\\d{4})"
+  },
+  {
+    "senderPatterns": ["GPAY", "GOOGLEPAY", "GPay"],
+    "amountRegex": "(?:Rs\\.?|₹|INR)\\s*([0-9,]+\\.?[0-9]*)",
+    "merchantRegex": "(?:to|from|@|paid to)\\s+([A-Za-z0-9\\s&'-]+)",
+    "dateRegex": ""
+  },
+  {
+    "senderPatterns": ["PHONEPE", "PhonePe"],
+    "amountRegex": "(?:Rs\\.?|₹|INR)\\s*([0-9,]+\\.?[0-9]*)",
+    "merchantRegex": "(?:to|from|@|paid to)\\s+([A-Za-z0-9\\s&'-]+)",
+    "dateRegex": ""
+  },
+  {
+    "senderPatterns": ["PAYTM", "Paytm"],
+    "amountRegex": "(?:Rs\\.?|₹|INR)\\s*([0-9,]+\\.?[0-9]*)",
+    "merchantRegex": "(?:to|from|@|paid to)\\s+([A-Za-z0-9\\s&'-]+)",
+    "dateRegex": ""
+  },
+  {
+    "senderPatterns": ["AMAZONPAY", "Amazon Pay"],
+    "amountRegex": "(?:Rs\\.?|₹|INR)\\s*([0-9,]+\\.?[0-9]*)",
+    "merchantRegex": "(?:to|from|@|paid to)\\s+([A-Za-z0-9\\s&'-]+)",
+    "dateRegex": ""
+  },
+  {
+    "senderPatterns": ["UPI", "UPIPAY"],
+    "amountRegex": "(?:Rs\\.?|₹|INR)\\s*([0-9,]+\\.?[0-9]*)",
+    "merchantRegex": "(?:to|from|@)\\s+([A-Za-z0-9\\s&'-]+)",
+    "dateRegex": ""
+  }
+]

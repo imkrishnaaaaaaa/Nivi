@@ -1,0 +1,64 @@
+# ── OS generated files ────────────────────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# ── IDE / Editor ──────────────────────────────────────────────────────────────
+# JetBrains (WebStorm / IntelliJ)
+.idea/
+*.iml
+
+# Visual Studio Code
+.vscode/
+
+# Vim / Emacs swap files
+*.swp
+*.swo
+*~
+
+# ── Node / Package managers ───────────────────────────────────────────────────
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+
+# ── Build output ──────────────────────────────────────────────────────────────
+dist/
+build/
+out/
+
+# Android / Gradle (caches, machine settings, built apps, signing keys)
+.gradle/
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# ── Environment / Secrets ─────────────────────────────────────────────────────
+.env
+.env.local
+.env.*.local
+
+# ── Personal data (expense exports) ───────────────────────────────────────────
+*.csv
+backups/*.sql
+
+# ── Logs ─────────────────────────────────────────────────────────────────────
+*.log
+
+# ── Miscellaneous ─────────────────────────────────────────────────────────────
+# Empty/stray files created by accidental git commands (e.g. git pull > master)
+master
+.DS_Store
+*.zip
+
+# Owner's design notes and screenshots of other apps, kept on this machine only
+ui-designs.md
+app-design-*.jpg

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Gradle wrapper script
+set -e
+
+APP_HOME=$(cd "$(dirname "$0")" && pwd)
+GRADLE_WRAPPER_JAR="$APP_HOME/gradle/wrapper/gradle-wrapper.jar"
+
+# Check if gradle wrapper jar exists, if not download it
+if [ ! -f "$GRADLE_WRAPPER_JAR" ]; then
+  echo "Downloading Gradle wrapper..."
+  GRADLE_VERSION="8.1.1"
+  WRAPPER_URL="https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-all.zip"
+  TEMP_DIR=$(mktemp -d)
+  curl -L -o "$TEMP_DIR/gradle.zip" "$WRAPPER_URL"
+  unzip -q "$TEMP_DIR/gradle.zip" -d "$TEMP_DIR"
+  cp "$TEMP_DIR/gradle-${GRADLE_VERSION}/lib/gradle-wrapper.jar" "$GRADLE_WRAPPER_JAR"
+  rm -rf "$TEMP_DIR"
+fi
+
+exec java -jar "$GRADLE_WRAPPER_JAR" "$@"

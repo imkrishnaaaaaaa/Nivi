@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Android 12 and newer draw their own splash before the app. A plain black one hands over to the app's splash without a jump. -->
+    <style name="Theme.Nivi" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">@color/ink_light</item>
+        <item name="android:colorAccent">@color/ink_light</item>
+        <item name="android:colorBackground">@color/background_dark</item>
+        <item name="android:windowSplashScreenBackground">@color/background_dark</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+
+        <!-- System UI -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

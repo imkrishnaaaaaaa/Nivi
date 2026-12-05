@@ -1,0 +1,382 @@
+package com.nivi.app.ui.screens
+
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Plus
+import com.composables.icons.lucide.X
+import com.composables.icons.lucide.Target
+import com.composables.icons.lucide.Repeat
+import com.composables.icons.lucide.Shapes
+import com.composables.icons.lucide.BellRing
+import com.composables.icons.lucide.RefreshCw
+import com.composables.icons.lucide.Archive
+import com.composables.icons.lucide.Vibrate
+import com.composables.icons.lucide.Volume2
+import com.composables.icons.lucide.LogOut
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
+import com.nivi.app.ui.components.RoundIcon
+import com.nivi.app.ui.components.SlidingSwitch
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nivi.app.NiviApplication
+import com.nivi.app.data.SyncState
+import com.nivi.app.data.remote.str
+import com.nivi.app.data.session.Session
+import com.nivi.app.ui.components.BackBar
+import com.nivi.app.ui.components.ChipRail
+import com.nivi.app.ui.components.FieldLabel
+import com.nivi.app.ui.components.IconButton
+import com.nivi.app.ui.components.InputBox
+import com.nivi.app.ui.components.NavRow
+import com.nivi.app.ui.components.PrimaryButton
+import com.nivi.app.ui.components.RCard
+import com.nivi.app.ui.components.ToastState
+import com.nivi.app.ui.components.during
+import com.nivi.app.ui.components.money
+import com.nivi.app.ui.components.pressable
+import com.nivi.app.ui.theme.Radius
+import com.nivi.app.ui.theme.NiviType
+import com.nivi.app.ui.theme.Space
+import com.nivi.app.ui.theme.ThemeMode
+import com.nivi.app.ui.theme.nivi
+import kotlinx.coroutines.launch
+import com.nivi.app.work.ReminderWorker
+import java.util.UUID
+
+private enum class Manager { BUDGETS, AUTOPAY, CATEGORIES, METHODS }
+
+/** Same sections as the web app's Settings page, plus sync and appearance. */
+@Composable
+fun SettingsScreen(session: Session, data: BookData, theme: ThemeMode, onTheme: (ThemeMode) -> Unit, toast: ToastState, onBack: () -> Unit) {
+  val c = nivi
+  val f = NiviApplication.instance.container.finance
+  val sync by f.syncState.collectAsStateWithLifecycle()
+  val scope = rememberCoroutineScope()
+  var open by remember { mutableStateOf<Manager?>(null) }
+  var books by remember { mutableStateOf<List<Pair<UUID, String>>>(emptyList()) }
+  var newBook by remember { mutableStateOf("") }
+  LaunchedEffect(Unit) { books = runCatching { f.books() }.getOrDefault(emptyList()) }
+  fun run(block: suspend () -> Unit) = scope.launch { runCatching { block() }.onFailure { toast.show(it.message ?: "Something went wrong") } }
+  // Asked when the user turns on something that notifies, so the reason is clear. Android 13 and newer only.
+  val context = androidx.compose.ui.platform.LocalContext.current
+  val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+  val ensureNotify = {
+    if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+      askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+  }
+
+  Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().verticalScroll(rememberScrollState())) {
+    BackBar("Settings", onBack)
+    RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth()) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(c.brandTint), contentAlignment = Alignment.Center) {
+          Text((session.name ?: session.email).take(1).uppercase(), style = NiviType.title, color = c.brand)
+        }
+        Column(Modifier.padding(start = Space.lg)) {
+          Text(session.name ?: "Your account", style = NiviType.bodyStrong, color = c.text1)
+          Text(session.email, style = NiviType.caption, color = c.text2)
+          when (session.provider) {
+            "google" -> Text("Signed in with Google", style = NiviType.caption, color = c.text3)
+            "email" -> Text("Signed in with email", style = NiviType.caption, color = c.text3)
+          }
+        }
+      }
+    }
+
+    FieldLabel("Books")
+    RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth()) {
+      ChipRail(books, { it.first.toString() == session.bookId }, { it.second }, { b -> run { f.switchBook(b.first); toast.show("Switched to ${b.second}") } }, edge = 0.dp)
+      Row(Modifier.padding(top = Space.md), verticalAlignment = Alignment.CenterVertically) {
+        InputBox(newBook, { newBook = it }, "New book name", Modifier.weight(1f))
+        IconButton(Lucide.Plus, "Create book", {
+          if (newBook.isNotBlank()) run { f.createBook(newBook); newBook = ""; books = f.books(); toast.show("Book created") }
+        }, tint = c.brand)
+      }
+      Text("Categories belong to each book.", style = NiviType.caption, color = c.text3, modifier = Modifier.padding(top = Space.sm))
+    }
+
+    FieldLabel("Planning")
+    RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth(), padding = PaddingValues(horizontal = Space.lg, vertical = Space.xs)) {
+      NavRow("Budgets", "Monthly limit and per category limits", Lucide.Target) { open = Manager.BUDGETS }
+      NavRow("Autopay", "Rent, SIPs and bills that repeat each month", Lucide.Repeat) { open = Manager.AUTOPAY }
+      NavRow("Categories", "What the money was for, and the kinds inside", Lucide.Shapes) { open = Manager.CATEGORIES }
+      // Payment methods are hidden: Add uses accounts instead (PRD_PLAN.md 13.24). MethodsSheet stays for SMS capture setup.
+    }
+
+    FieldLabel("Reminders")
+    RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth()) {
+      val money = NiviApplication.instance.container.money
+      val flow = remember { money.settings() }
+      val settings by flow.collectAsStateWithLifecycle(emptyList())
+      val day = settings.firstOrNull { it.key == ReminderWorker.KEY_DAY }?.value?.toIntOrNull() ?: ReminderWorker.DEFAULT_DAY
+      Row(Modifier.padding(bottom = Space.md), verticalAlignment = Alignment.CenterVertically) {
+        RoundIcon(Lucide.BellRing, Modifier.padding(end = Space.md))
+        Column {
+          Text("Credit score check", style = NiviType.bodyStrong, color = c.text1)
+          Text(if (day == 0) "Off. Pick a day to get a monthly reminder." else "On day $day of each month, a reminder to add your new score.",
+            style = NiviType.caption, color = c.text2)
+        }
+      }
+      // Bureaus now refresh several times a month, so one check a month is enough to see the trend.
+      ChipRail(listOf(0, 1, 5, 10, 15, 20, 25), { it == day }, { if (it == 0) "Off" else it.toString() }, { d ->
+        if (d != 0) ensureNotify()
+        scope.launch { money.setSetting(ReminderWorker.KEY_DAY, d.toString()) }
+      }, edge = 0.dp)
+    }
+
+    FieldLabel("Your data")
+    // Backup is saved once a week on its own. The file is the escape hatch if the server data is ever lost.
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var lastBackup by remember { mutableStateOf(com.nivi.app.data.Backup.last(ctx)) }
+    var backingUp by remember { mutableStateOf(false) }
+    RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth(), padding = PaddingValues(horizontal = Space.lg, vertical = Space.xs)) {
+      NavRow(
+        "Sync now",
+        when (val s = sync) {
+          SyncState.Idle -> "Not synced yet"
+          SyncState.Running -> "Syncing…"
+          is SyncState.Done -> "Synced at ${android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(s.at))}"
+          is SyncState.Failed -> "Sync failed: ${s.message}"
+        },
+        Lucide.RefreshCw, chevron = false, hintColor = if (sync is SyncState.Failed) c.danger else c.text2,
+      ) { if (sync !is SyncState.Running) scope.launch { toast.during("Syncing…", "Synced") { f.syncOrThrow() } } }
+      NavRow(
+        "Back up now",
+        when {
+          backingUp -> "Saving a backup…"
+          lastBackup == null -> "No backup yet. One is saved each week."
+          else -> "Last one ${java.text.DateFormat.getDateInstance().format(java.util.Date(lastBackup!!.first))}, in ${lastBackup!!.second}"
+        },
+        Lucide.Archive, chevron = false,
+      ) {
+        if (!backingUp) { backingUp = true; scope.launch {
+          runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.nivi.app.data.Backup.run(ctx, com.nivi.app.NiviApplication.instance.container.localDatabase) } }
+            .onSuccess { toast.show("Saved to $it"); lastBackup = com.nivi.app.data.Backup.last(ctx) }
+            .onFailure { toast.show("Backup failed: ${it.message}") }
+          backingUp = false
+        } }
+      }
+    }
+
+    FieldLabel("Appearance")
+    SlidingSwitch(ThemeMode.entries, theme, { it.name.lowercase().replaceFirstChar(Char::uppercase) }, onTheme, Modifier.padding(horizontal = Space.lg))
+
+    FieldLabel("Feedback")
+    var haptics by remember { mutableStateOf(com.nivi.app.ui.components.Feedback.hapticsOn(context)) }
+    var sounds by remember { mutableStateOf(com.nivi.app.ui.components.Feedback.soundsOn(context)) }
+    val play = com.nivi.app.ui.components.rememberFeedback()
+    RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth(), padding = PaddingValues(horizontal = Space.lg, vertical = Space.xs)) {
+      SwitchRow(Lucide.Vibrate, "Haptics", "Small taps you feel on tabs, saves and deletes", haptics) {
+        haptics = it; com.nivi.app.ui.components.Feedback.setHaptics(context, it)
+        if (it) play(com.nivi.app.ui.components.Feel.TICK)
+      }
+      SwitchRow(Lucide.Volume2, "Sounds", "Soft sounds on save, delete and milestones. Silent when your phone is on silent or vibrate.", sounds) {
+        sounds = it; com.nivi.app.ui.components.Feedback.setSounds(context, it)
+        if (it) play(com.nivi.app.ui.components.Feel.SUCCESS)
+      }
+    }
+
+    Spacer(Modifier.height(Space.xl))
+    // Sign out wipes this phone, so it first uploads what it can and asks if anything is left.
+    var checking by remember { mutableStateOf(false) }
+    var unsent by remember { mutableStateOf<Int?>(null) }
+    RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth(), padding = PaddingValues(horizontal = Space.lg, vertical = Space.md), onClick = {
+      if (!checking) { checking = true; scope.launch {
+        val n = runCatching { f.unsentCount() }.getOrDefault(-1); checking = false
+        if (n == 0) { f.signOut(); onBack() } else unsent = n
+      } }
+    }) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        RoundIcon(Lucide.LogOut, Modifier.padding(end = Space.md), tint = c.danger)
+        Text("Sign out", style = NiviType.bodyStrong, color = c.danger, modifier = Modifier.weight(1f))
+        if (checking) com.nivi.app.ui.components.Spinner(c.danger, 16.dp)
+      }
+    }
+    unsent?.let { n ->
+      com.nivi.app.ui.components.ConfirmDialog(
+        "Sign out and delete unsent items?",
+        if (n > 0) "$n ${if (n == 1) "item on this phone is" else "items on this phone are"} not uploaded yet. Signing out deletes them for good."
+        else "Could not check for items that are not uploaded yet. Signing out may delete some for good.",
+        "Sign out anyway", { f.signOut(); onBack() }, { unsent = null },
+      )
+    }
+    Text("Version ${com.nivi.app.BuildConfig.VERSION_NAME}", style = NiviType.caption, color = c.text3, textAlign = TextAlign.Center,
+      modifier = Modifier.fillMaxWidth().padding(Space.lg).navigationBarsPadding())
+  }
+
+  when (open) {
+    Manager.BUDGETS -> BudgetsSheet(data, toast, ensureNotify) { open = null }
+    Manager.AUTOPAY -> AutopaySheet(data, toast) { open = null }
+    Manager.CATEGORIES -> CategoriesSheet(data, toast) { open = null }
+    Manager.METHODS -> MethodsSheet(data, toast) { open = null }
+    null -> Unit
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun Sheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
+  val c = nivi
+  ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.surface,
+    shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)) {
+    Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.lg)) {
+      Text(title, style = NiviType.title, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
+      content()
+    }
+  }
+}
+
+@Composable
+private fun BudgetsSheet(data: BookData, toast: ToastState, ensureNotify: () -> Unit, onClose: () -> Unit) {
+  val f = NiviApplication.instance.container.finance
+  val scope = rememberCoroutineScope()
+  fun rupees(p: Long?) = p?.let { (it / 100).toString() } ?: ""
+  val drafts = remember { mutableStateMapOf<UUID?, String>().apply { put(null, rupees(data.overallBudget)); data.budgets.forEach { put(it.categoryId, rupees(it.monthlyLimit)) } } }
+  var threshold by remember { mutableStateOf(data.budgets.firstOrNull()?.alertThresholdPct ?: 80) }
+  var busy by remember { mutableStateOf(false) }
+  Sheet("Budgets", onClose) {
+    FieldLabel("Monthly limit for everything")
+    InputBox(drafts[null] ?: "", { drafts[null] = it.filter(Char::isDigit) }, "Like 40000", Modifier.padding(horizontal = Space.lg), number = true)
+    FieldLabel("Alert me at")
+    ChipRail(listOf(50, 70, 80, 90), { it == threshold }, { "$it%" }, { threshold = it })
+    FieldLabel("Per category, leave empty for no limit")
+    Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+      data.categories.forEach { cat ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(cat.name, style = NiviType.body, color = nivi.text1, modifier = Modifier.weight(1f))
+          InputBox(drafts[cat.id] ?: "", { drafts[cat.id] = it.filter(Char::isDigit) }, "No limit", Modifier.weight(1f), number = true)
+        }
+      }
+      Spacer(Modifier.height(Space.sm))
+      PrimaryButton("Save budgets", enabled = !busy, loading = busy, onClick = {
+        if (busy) return@PrimaryButton
+        busy = true
+        ensureNotify()
+        scope.launch {
+          runCatching { f.saveBudgets(drafts.mapValues { it.value.toLongOrNull()?.times(100) }, threshold) }
+            .onSuccess { toast.show("Budgets saved"); onClose() }.onFailure { busy = false; toast.show(it.message ?: "Save failed") }
+        }
+      })
+    }
+  }
+}
+
+@Composable
+private fun AutopaySheet(data: BookData, toast: ToastState, onClose: () -> Unit) {
+  val c = nivi
+  val f = NiviApplication.instance.container.finance
+  val scope = rememberCoroutineScope()
+  var items by remember { mutableStateOf<List<kotlinx.serialization.json.JsonObject>>(emptyList()) }
+  var name by remember { mutableStateOf("") }
+  var amount by remember { mutableStateOf("") }
+  var cat by remember { mutableStateOf(data.categories.firstOrNull()?.id) }
+  var day by remember { mutableStateOf("1") }
+  var failed by remember { mutableStateOf(false) }
+  var loading by remember { mutableStateOf(true) }
+  var adding by remember { mutableStateOf(false) }
+  var askDelete by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+  askDelete?.let { (what, go) -> com.nivi.app.ui.components.ConfirmDialog("Delete $what?", "It stops being logged each month. Expenses already logged stay.", "Delete", go) { askDelete = null } }
+  suspend fun reload() { runCatching { f.autopay() }.onSuccess { items = it; failed = false }.onFailure { failed = true }; loading = false }
+  LaunchedEffect(Unit) { reload() }
+  fun run(block: suspend () -> Unit) = scope.launch { runCatching { block(); reload() }.onFailure { toast.show(it.message ?: "Needs internet") } }
+  Sheet("Autopay", onClose) {
+    Text("These are logged as expenses on their day each month, automatically.", style = NiviType.caption, color = c.text3, modifier = Modifier.padding(horizontal = Space.lg))
+    if (loading) Box(Modifier.fillMaxWidth().padding(Space.xl), contentAlignment = Alignment.Center) { com.nivi.app.ui.components.Spinner() }
+    if (failed) Text("Could not load autopay. It needs the internet. Close and open again to retry.", style = NiviType.body, color = c.danger, modifier = Modifier.padding(Space.lg))
+    items.forEach { i ->
+      val active = i.str("active") == "true"
+      Row(Modifier.fillMaxWidth().padding(start = Space.lg, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).pressable({ run { f.saveAutopay(i.str("id"), i.str("name") ?: "", com.nivi.app.data.FinanceRepository.paise(i.str("amount")),
+          UUID.fromString(i.str("category_id")), i.str("day_of_month")?.toIntOrNull() ?: 1, !active) } })) {
+          Text(i.str("name") ?: "", style = NiviType.bodyStrong, color = if (active) c.text1 else c.text3)
+          Text("${money(com.nivi.app.data.FinanceRepository.paise(i.str("amount")))} on day ${i.str("day_of_month")}, ${if (active) "on" else "paused, tap to resume"}",
+            style = NiviType.caption, color = c.text2)
+        }
+        IconButton(Lucide.X, "Delete ${i.str("name")}", { askDelete = (i.str("name") ?: "this autopay") to { run { f.deleteAutopay(i.str("id")!!) } } }, tint = c.text3)
+      }
+    }
+    FieldLabel("New autopay", required = true)
+    Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+      InputBox(name, { name = it }, "Name, like Rent")
+      Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        InputBox(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' } }, "Amount", Modifier.weight(1f), number = true)
+        InputBox(day, { day = it.filter(Char::isDigit).take(2) }, "Day", Modifier.weight(1f), number = true)
+      }
+    }
+    Spacer(Modifier.height(Space.sm))
+    ChipRail(data.categories, { it.id == cat }, { it.name }, { cat = it.id })
+    val paise = toPaise(amount)
+    val d = day.toIntOrNull()?.takeIf { it in 1..28 }
+    PrimaryButton(
+      when { name.isBlank() -> "Enter a name"; paise <= 0 -> "Enter an amount"; d == null -> "Day must be 1 to 28"; else -> "Add autopay" },
+      enabled = name.isNotBlank() && paise > 0 && d != null && cat != null, modifier = Modifier.padding(Space.lg),
+      loading = adding,
+      onClick = {
+        // One tap is one autopay: a second tap while saving would log the bill twice a month.
+        if (!adding) { adding = true; scope.launch {
+          runCatching { f.saveAutopay(null, name, paise, cat!!, d!!, true); name = ""; amount = ""; reload(); toast.show("Autopay added") }
+            .onFailure { toast.show(it.message ?: "Needs internet") }
+          adding = false
+        } }
+      },
+    )
+  }
+}
+
+/** A setting that is on or off. The whole row is the tap target, so the small switch is not the only way in. */
+@Composable
+private fun SwitchRow(icon: ImageVector, title: String, hint: String, on: Boolean, onChange: (Boolean) -> Unit) {
+  val c = nivi
+  Row(
+    Modifier.fillMaxWidth().pressable({ onChange(!on) }, role = androidx.compose.ui.semantics.Role.Switch)
+      .padding(vertical = Space.md),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    RoundIcon(icon, Modifier.padding(end = Space.md))
+    Column(Modifier.weight(1f).padding(end = Space.md)) {
+      Text(title, style = NiviType.bodyStrong, color = c.text1)
+      Text(hint, style = NiviType.caption, color = c.text2)
+    }
+    androidx.compose.material3.Switch(
+      on, null,
+      colors = androidx.compose.material3.SwitchDefaults.colors(
+        checkedTrackColor = c.brand, checkedThumbColor = c.onBrand, checkedBorderColor = c.brand,
+        uncheckedTrackColor = c.surface3, uncheckedThumbColor = c.text2, uncheckedBorderColor = c.lineStrong,
+      ),
+    )
+  }
+}
