@@ -145,11 +145,22 @@ jobs:
           ./gradlew assembleRelease --no-daemon --stacktrace
           ls -l app/build/outputs/apk/release/
 
+      # The download should carry the app name and version, like Nivi-v1.0.1.apk.
+      # An unsigned build keeps its -unsigned tail, so the file name still shows it.
+      - name: Name the APK after the app
+        env:
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        run: |
+          cd android-native/app/build/outputs/apk/release
+          f=$(ls app-release*.apk)
+          mv "$f" "Nivi-${TAG}${f#app-release}"
+          ls -l
+
       - name: Upload Release APK to GitHub Release
         uses: softprops/action-gh-release@v1
         if: github.event_name == 'release'
         with:
-          files: android-native/app/build/outputs/apk/release/app-release*.apk
+          files: android-native/app/build/outputs/apk/release/Nivi-*.apk
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -158,7 +169,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-apk
-          path: android-native/app/build/outputs/apk/release/app-release*.apk
+          path: android-native/app/build/outputs/apk/release/Nivi-*.apk
           retention-days: 90
 
   test-on-device:

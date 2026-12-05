@@ -379,7 +379,7 @@ See Part 6 for the full list.
 - [x] CI workflow exists (build, test, lint, upload debug APK)
 - [ ] Generate a release keystore and back it up in 2 encrypted places. Never commit it.
 - [x] `signingConfigs` in `app/build.gradle.kts`, keys read from the `NIVI_` environment variables
-- [x] CI release upload path: the workflow uploads `app-release*.apk`, which matches both the signed and the unsigned file
+- [x] CI release upload path: the release job renames the APK to `Nivi-<tag>.apk` (or `Nivi-<tag>-unsigned.apk`) and uploads `Nivi-*.apk`
 - [ ] Turn on R8 for release (`isMinifyEnabled`, `isShrinkResources`) with keep rules for Ktor, kotlinx.serialization and Room, then test on a device
 - [ ] GitHub Release with signed APK and checksums
 - [ ] Obtainium test install from GitHub Releases

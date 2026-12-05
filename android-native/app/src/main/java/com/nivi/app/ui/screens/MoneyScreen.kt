@@ -462,7 +462,12 @@ fun AccountSheet(existing: AccountEntity?, toast: ToastState, onClose: () -> Uni
       )
       Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         FieldLabel("Name", required = true, edge = 0.dp)
-        InputBox(name, { name = it }, "Like HDFC Savings")
+        InputBox(name, { name = it }, when (type) {
+          AccountType.BANK -> "Like HDFC Savings"
+          AccountType.CREDIT_CARD -> "Like HDFC Millennia card"
+          AccountType.CASH -> "Like Personal wallet"
+          else -> "Like Paytm or Amazon Pay"
+        })
         if (type == AccountType.BANK || type == AccountType.CREDIT_CARD) {
           InputBox(bank, { bank = it }, "Bank name")
           // A card keeps only its last 4 digits, so a full card number is never stored or synced.

@@ -63,15 +63,22 @@ import java.math.BigDecimal
 fun ExpenseRow(e: ExpenseEntity, data: BookData, onClick: () -> Unit, showDate: Boolean = true, modifier: Modifier = Modifier, tone: androidx.compose.ui.graphics.Color = nivi.bg) {
   val c = nivi
   val toast = com.nivi.app.ui.components.LocalToast.current ?: return ExpenseRowBody(e, data, onClick, showDate, modifier.background(tone))
-  val state = androidx.compose.material3.rememberSwipeToDismissBoxState()
+  // Plain remember, not saved state. A list hands saved state back when the same row returns, so after
+  // Undo the row would still read "swiped away" and delete itself again.
+  val threshold = androidx.compose.material3.SwipeToDismissBoxDefaults.positionalThreshold
+  val state = remember(e.id) { androidx.compose.material3.SwipeToDismissBoxState(androidx.compose.material3.SwipeToDismissBoxValue.Settled, threshold) }
   val gone = remember { androidx.compose.animation.core.Animatable(0f) }
   LaunchedEffect(state.currentValue) {
     if (state.currentValue == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) {
       val f = NiviApplication.instance.container.finance
       gone.animateTo(1f, androidx.compose.animation.core.tween(340, easing = com.nivi.app.ui.theme.Motion.EaseOut))
-      runCatching { f.deleteExpense(e.id) }
-        .onSuccess { toast.show("Deleted ${money(e.amount)}", "Undo" to { f.restoreExpense(e) }, feel = Feel.WARNING) }
-        .onFailure { gone.snapTo(0f); state.reset(); toast.show(it.message ?: "Could not delete") }
+      // The row leaves the list as soon as the delete is saved, and that cancels this effect. So the
+      // delete and its Undo toast run on the app scope, or the toast with Undo would often never show.
+      NiviApplication.scope.launch(kotlinx.coroutines.Dispatchers.Main) {
+        runCatching { f.deleteExpense(e.id) }
+          .onSuccess { toast.show("Deleted ${money(e.amount)}", "Undo" to { f.restoreExpense(e) }, feel = Feel.WARNING) }
+          .onFailure { gone.snapTo(0f); state.reset(); toast.show(it.message ?: "Could not delete") }
+      }
     }
   }
   androidx.compose.material3.SwipeToDismissBox(
