@@ -81,6 +81,12 @@ class FinanceRepository(
     if (store.recoveryPending) needsNewPassword.value = true
   }
 
+  suspend fun signInWithGoogleToken(idToken: String, rawNonce: String) {
+    val s = api.signInWithGoogleIdToken(idToken, rawNonce)
+    store.recoveryPending = false
+    finishSignIn(s)
+  }
+
   suspend fun signInWithPassword(email: String, password: String) {
     val s = api.signInWithPassword(email, password)
     store.recoveryPending = false

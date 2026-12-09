@@ -67,6 +67,17 @@ class Supabase(private val store: SessionStore, engine: io.ktor.client.engine.Ht
       .build()
   }
 
+  /** Google gets the hashed value and puts it in its token. Supabase gets the plain one and checks they match. */
+  fun newNonce(): Pair<String, String> {
+    val raw = ByteArray(32).also { SecureRandom().nextBytes(it) }.b64()
+    val hashed = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray()).joinToString("") { "%02x".format(it) }
+    return raw to hashed
+  }
+
+  /** Signs in with the token from the phone's own Google account sheet, so no browser page opens. */
+  suspend fun signInWithGoogleIdToken(idToken: String, rawNonce: String): Session =
+    tokenCall("id_token", buildJsonObject { put("provider", "google"); put("id_token", idToken); put("nonce", rawNonce) })
+
   suspend fun exchangeCode(code: String): Session {
     val verifier = store.pkceVerifier ?: throw SupabaseException("Sign-in expired. Try again.")
     val body = buildJsonObject { put("auth_code", code); put("code_verifier", verifier) }

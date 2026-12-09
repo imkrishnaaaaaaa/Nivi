@@ -15,16 +15,19 @@ import com.nivi.app.R
 class Notifier(private val ctx: Context) {
   private val channel = "reminders"
 
-  fun show(title: String, body: String) {
+  /** [link] opens that address on tap, otherwise the tap opens the app. False when notifications are not allowed. */
+  fun show(title: String, body: String, link: android.net.Uri? = null): Boolean {
     if (Build.VERSION.SDK_INT >= 33 &&
-      ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+      ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
     ctx.getSystemService(NotificationManager::class.java)
       .createNotificationChannel(NotificationChannel(channel, "Reminders and alerts", NotificationManager.IMPORTANCE_DEFAULT))
-    val launch = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
+    val launch = if (link != null) android.content.Intent(android.content.Intent.ACTION_VIEW, link)
+      else ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
     val tap = launch?.let { android.app.PendingIntent.getActivity(ctx, 0, it, android.app.PendingIntent.FLAG_IMMUTABLE) }
     val n = NotificationCompat.Builder(ctx, channel)
       .setSmallIcon(R.mipmap.ic_launcher).setContentTitle(title).setContentText(body)
       .setStyle(NotificationCompat.BigTextStyle().bigText(body)).setContentIntent(tap).setAutoCancel(true).build()
     NotificationManagerCompat.from(ctx).notify((title + body).hashCode(), n)
+    return true
   }
 }

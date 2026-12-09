@@ -2,7 +2,6 @@ package com.nivi.app
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,7 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import com.nivi.app.ui.shell.AppLock
 import com.nivi.app.ui.screens.LoginScreen
 import com.nivi.app.ui.shell.AppShell
 import com.nivi.app.ui.theme.DarkColors
@@ -27,7 +28,8 @@ import com.nivi.app.ui.theme.NiviTheme
 import com.nivi.app.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+// A FragmentActivity because the phone's unlock sheet is built on fragments.
+class MainActivity : FragmentActivity() {
   private val container get() = NiviApplication.instance.container
   private var busy by mutableStateOf(false)
   private var error by mutableStateOf<String?>(null)
@@ -49,6 +51,7 @@ class MainActivity : ComponentActivity() {
     theme = ThemeMode.valueOf(prefs.getString("theme", ThemeMode.SYSTEM.name)!!)
     applyBars()
     useFastestScreenMode()
+    AppLock.hideFromRecents(this)
     // Only on a fresh start. After a rotation the same intent would send a used sign-in code again.
     if (savedInstanceState == null) handle(intent)
     if (container.sessionStore.session.value != null) container.finance.syncInBackground()
@@ -63,27 +66,81 @@ class MainActivity : ComponentActivity() {
             com.nivi.app.ui.screens.NewPasswordScreen()
           } else if (signedIn && s != null) {
             var storySeen by remember { mutableStateOf(prefs.getBoolean("story_seen", false)) }
+            val locked by AppLock.locked.collectAsStateWithLifecycle()
+            // Asked once, after the welcome story, so update and reminder alerts can reach the owner. Android 13 and newer.
+            val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(
+              androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+            androidx.compose.runtime.LaunchedEffect(storySeen, locked) {
+              if (storySeen && !locked && android.os.Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("notify_asked", false) &&
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                prefs.edit().putBoolean("notify_asked", true).apply()
+                askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+              }
+            }
             androidx.compose.foundation.layout.Box {
-              // Hidden from screen readers while the story covers it, so they read only the story.
-              androidx.compose.foundation.layout.Box(if (storySeen) Modifier else Modifier.clearAndSetSemantics {}) {
+              // Hidden from screen readers while the story or the lock covers it, so they read only what is on top.
+              androidx.compose.foundation.layout.Box(if (storySeen && !locked) Modifier else Modifier.clearAndSetSemantics {}) {
                 AppShell(s, theme) { theme = it; prefs.edit().putString("theme", it.name).apply(); applyBars() }
               }
-              if (!storySeen) com.nivi.app.ui.shell.WelcomeStory {
-                prefs.edit().putBoolean("story_seen", true).apply()
-                storySeen = true
+              if (!storySeen) androidx.compose.foundation.layout.Box(if (locked) Modifier.clearAndSetSemantics {} else Modifier) {
+                com.nivi.app.ui.shell.WelcomeStory {
+                  prefs.edit().putBoolean("story_seen", true).apply()
+                  storySeen = true
+                }
               }
+              if (locked) com.nivi.app.ui.shell.LockScreen()
             }
           } else {
             val notice by container.finance.notice.collectAsStateWithLifecycle()
-            LoginScreen(busy, error ?: notice) {
-              error = null
-              CustomTabsIntent.Builder().build().launchUrl(this, container.supabase.googleSignInUrl())
-            }
+            LoginScreen(busy, error ?: notice) { if (!busy) { error = null; lifecycleScope.launch { googleSignIn() } } }
           }
         }
         }
       }
     }
+  }
+
+  // The phone's own Google account sheet first. The browser page is the fallback when the phone has no Google
+  // services, or when this app is not yet registered with Google (an Android OAuth client with its SHA-1).
+  private suspend fun googleSignIn() {
+    val clientId = BuildConfig.GOOGLE_WEB_CLIENT_ID
+    if (clientId.isBlank()) return browserSignIn()
+    val (raw, hashed) = container.supabase.newNonce()
+    val option = com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption.Builder(clientId).setNonce(hashed).build()
+    busy = true
+    try {
+      val cred = androidx.credentials.CredentialManager.create(this)
+        .getCredential(this, androidx.credentials.GetCredentialRequest.Builder().addCredentialOption(option).build()).credential
+      val google = com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+      if (cred !is androidx.credentials.CustomCredential || cred.type != google.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) return browserSignIn()
+      container.finance.signInWithGoogleToken(google.createFrom(cred.data).idToken, raw)
+    } catch (e: androidx.credentials.exceptions.GetCredentialCancellationException) {
+      // Closed the sheet on purpose. Nothing to say.
+    } catch (e: androidx.credentials.exceptions.GetCredentialException) {
+      android.util.Log.w("Nivi", "Google sheet failed, using the browser: ${e.type}")
+      browserSignIn()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      error = e.message ?: "Sign-in failed"
+    } finally {
+      busy = false
+    }
+  }
+
+  private fun browserSignIn() {
+    busy = false
+    CustomTabsIntent.Builder().build().launchUrl(this, container.supabase.googleSignInUrl())
+  }
+
+  override fun onStart() {
+    super.onStart()
+    AppLock.onStart(this, signedIn = container.sessionStore.session.value?.bookId != null)
+  }
+
+  override fun onStop() {
+    super.onStop()
+    AppLock.onStop()
   }
 
   private fun applyBars() {

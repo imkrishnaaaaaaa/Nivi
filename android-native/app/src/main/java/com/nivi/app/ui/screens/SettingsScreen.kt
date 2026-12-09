@@ -12,6 +12,9 @@ import com.composables.icons.lucide.Archive
 import com.composables.icons.lucide.Vibrate
 import com.composables.icons.lucide.Volume2
 import com.composables.icons.lucide.LogOut
+import com.composables.icons.lucide.Lock
+import com.composables.icons.lucide.Download
+import com.composables.icons.lucide.Info
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import com.nivi.app.ui.components.RoundIcon
@@ -117,6 +120,12 @@ fun SettingsScreen(session: Session, data: BookData, theme: ThemeMode, onTheme: 
       }
     }
 
+    var update by remember { mutableStateOf(com.nivi.app.data.Updates.pending(com.nivi.app.data.Updates.saved(context))) }
+    update?.let { r ->
+      Spacer(Modifier.height(Space.lg))
+      UpdateCard(r) { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(r.apkUrl))) }
+    }
+
     FieldLabel("Books")
     RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth()) {
       ChipRail(books, { it.first.toString() == session.bookId }, { it.second }, { b -> run { f.switchBook(b.first); toast.show("Switched to ${b.second}") } }, edge = 0.dp)
@@ -192,6 +201,28 @@ fun SettingsScreen(session: Session, data: BookData, theme: ThemeMode, onTheme: 
       }
     }
 
+    FieldLabel("Security")
+    val activity = context as androidx.fragment.app.FragmentActivity
+    val lockAvailable = remember { com.nivi.app.ui.shell.AppLock.available(context) }
+    var lockOn by remember { mutableStateOf(lockAvailable && com.nivi.app.ui.shell.AppLock.enabled(context)) }
+    RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth(), padding = PaddingValues(horizontal = Space.lg, vertical = Space.xs)) {
+      SwitchRow(
+        Lucide.Lock, "App lock",
+        if (lockAvailable) "Asks for your fingerprint, face, pattern or PIN when you open Nivi, and after 1 minute away."
+        else "Set a screen lock in your phone's settings first. Nivi uses that same lock.",
+        lockOn,
+      ) { want ->
+        when {
+          !lockAvailable -> toast.show("Set a screen lock in your phone's settings first")
+          want -> { com.nivi.app.ui.shell.AppLock.setEnabled(activity, true); lockOn = true; toast.show("App lock is on") }
+          // Turning it off needs an unlock, so someone holding an open phone cannot remove it.
+          else -> com.nivi.app.ui.shell.AppLock.prompt(activity, "Unlock to turn off app lock") {
+            com.nivi.app.ui.shell.AppLock.setEnabled(activity, false); lockOn = false; toast.show("App lock is off")
+          }
+        }
+      }
+    }
+
     FieldLabel("Appearance")
     SlidingSwitch(ThemeMode.entries, theme, { it.name.lowercase().replaceFirstChar(Char::uppercase) }, onTheme, Modifier.padding(horizontal = Space.lg))
 
@@ -210,20 +241,44 @@ fun SettingsScreen(session: Session, data: BookData, theme: ThemeMode, onTheme: 
       }
     }
 
+    FieldLabel("About")
+    var checking by remember { mutableStateOf(false) }
+    var checkNote by remember { mutableStateOf<String?>(null) }
+    RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth(), padding = PaddingValues(horizontal = Space.lg, vertical = Space.xs)) {
+      NavRow(
+        "Nivi ${com.nivi.app.BuildConfig.VERSION_NAME}",
+        when {
+          checking -> "Looking for updates…"
+          checkNote != null -> checkNote!!
+          update != null -> "Version ${update!!.version} is ready. See the top of this page."
+          else -> "Tap to look for updates"
+        },
+        Lucide.Info, chevron = false,
+      ) {
+        if (!checking) { checking = true; scope.launch {
+          checkNote = runCatching { com.nivi.app.data.Updates.check(context) }.fold(
+            { update = com.nivi.app.data.Updates.pending(it); if (update == null) "You have the newest version" else null },
+            { "Could not reach GitHub. Check your internet and try again." },
+          )
+          checking = false
+        } }
+      }
+    }
+
     Spacer(Modifier.height(Space.xl))
     // Sign out wipes this phone, so it first uploads what it can and asks if anything is left.
-    var checking by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
     var unsent by remember { mutableStateOf<Int?>(null) }
     RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth(), padding = PaddingValues(horizontal = Space.lg, vertical = Space.md), onClick = {
-      if (!checking) { checking = true; scope.launch {
-        val n = runCatching { f.unsentCount() }.getOrDefault(-1); checking = false
+      if (!leaving) { leaving = true; scope.launch {
+        val n = runCatching { f.unsentCount() }.getOrDefault(-1); leaving = false
         if (n == 0) { f.signOut(); onBack() } else unsent = n
       } }
     }) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         RoundIcon(Lucide.LogOut, Modifier.padding(end = Space.md), tint = c.danger)
         Text("Sign out", style = NiviType.bodyStrong, color = c.danger, modifier = Modifier.weight(1f))
-        if (checking) com.nivi.app.ui.components.Spinner(c.danger, 16.dp)
+        if (leaving) com.nivi.app.ui.components.Spinner(c.danger, 16.dp)
       }
     }
     unsent?.let { n ->
@@ -234,8 +289,7 @@ fun SettingsScreen(session: Session, data: BookData, theme: ThemeMode, onTheme: 
         "Sign out anyway", { f.signOut(); onBack() }, { unsent = null },
       )
     }
-    Text("Version ${com.nivi.app.BuildConfig.VERSION_NAME}", style = NiviType.caption, color = c.text3, textAlign = TextAlign.Center,
-      modifier = Modifier.fillMaxWidth().padding(Space.lg).navigationBarsPadding())
+    Spacer(Modifier.height(Space.lg).navigationBarsPadding())
   }
 
   when (open) {
@@ -378,5 +432,38 @@ private fun SwitchRow(icon: ImageVector, title: String, hint: String, on: Boolea
         uncheckedTrackColor = c.surface3, uncheckedThumbColor = c.text2, uncheckedBorderColor = c.lineStrong,
       ),
     )
+  }
+}
+
+/**
+ * The one coloured card in Settings, so a waiting update is hard to miss. It borrows the chart colours,
+ * the only colours the app uses outside logos. White text passes 4.5 to 1 on both ends of the blend.
+ */
+@Composable
+private fun UpdateCard(r: com.nivi.app.data.Release, onDownload: () -> Unit) {
+  val from = androidx.compose.ui.graphics.Color(0xFF2F6BFF)
+  val to = androidx.compose.ui.graphics.Color(0xFF8A4DFF)
+  val white = androidx.compose.ui.graphics.Color.White
+  Column(
+    Modifier.padding(horizontal = Space.lg).fillMaxWidth().clip(RoundedCornerShape(Radius.card))
+      .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(from, to))).padding(Space.lg),
+  ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Box(Modifier.size(40.dp).clip(CircleShape).background(white.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+        androidx.compose.material3.Icon(Lucide.Download, null, tint = white, modifier = Modifier.size(20.dp))
+      }
+      Column(Modifier.padding(start = Space.md)) {
+        Text("Nivi ${r.version} is ready", style = NiviType.title, color = white)
+        Text("You have ${com.nivi.app.BuildConfig.VERSION_NAME}", style = NiviType.caption, color = white)
+      }
+    }
+    if (r.notes.isNotBlank()) Text(r.notes, style = NiviType.body, color = white, modifier = Modifier.padding(top = Space.md))
+    Box(
+      Modifier.padding(top = Space.lg).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(Radius.control)).background(white)
+        .pressable(onDownload, role = androidx.compose.ui.semantics.Role.Button),
+      contentAlignment = Alignment.Center,
+    ) { Text("Download update", style = NiviType.bodyStrong, color = from) }
+    Text("Android installs it over this app. Your data stays.", style = NiviType.caption, color = white,
+      modifier = Modifier.padding(top = Space.sm).fillMaxWidth(), textAlign = TextAlign.Center)
   }
 }

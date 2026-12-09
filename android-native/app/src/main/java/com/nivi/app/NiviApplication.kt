@@ -45,6 +45,17 @@ class NiviApplication : Application() {
       PeriodicWorkRequestBuilder<com.nivi.app.work.BackupWorker>(7, TimeUnit.DAYS).build(),
     )
     WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+      "nivi_updates", ExistingPeriodicWorkPolicy.KEEP,
+      PeriodicWorkRequestBuilder<com.nivi.app.work.UpdateWorker>(1, TimeUnit.DAYS).setConstraints(constraints).build(),
+    )
+    // Also on app open, so a new release shows the same day. Skipped when the last look was recent.
+    if (System.currentTimeMillis() - com.nivi.app.data.Updates.checkedAt(this) > TimeUnit.HOURS.toMillis(6)) {
+      WorkManager.getInstance(this).enqueueUniqueWork(
+        "nivi_update_now", androidx.work.ExistingWorkPolicy.KEEP,
+        androidx.work.OneTimeWorkRequestBuilder<com.nivi.app.work.UpdateWorker>().setConstraints(constraints).build(),
+      )
+    }
+    WorkManager.getInstance(this).enqueueUniquePeriodicWork(
       "nivi_sync",
       ExistingPeriodicWorkPolicy.KEEP,
       request

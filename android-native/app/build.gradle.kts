@@ -14,10 +14,18 @@ android {
     applicationId = "com.nivi.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0.0"
+    // A release build takes its version from the GitHub release tag (v1.2.3), so the code never needs a version edit.
+    // The update check compares this name with the newest release. Builds without a tag stay 1.0.0.
+    val tag = System.getenv("NIVI_VERSION").orEmpty().removePrefix("v")
+    val parts = Regex("""(\d{1,2})\.(\d{1,2})\.(\d{1,2})""").matchEntire(tag)?.groupValues?.drop(1)?.map(String::toInt)
+    if (tag.isNotEmpty() && parts == null) throw GradleException("Release tag must look like v1.2.3 (each part 0 to 99), got: $tag")
+    val (major, minor, patch) = parts ?: listOf(1, 0, 0)
+    versionCode = major * 10000 + minor * 100 + patch
+    versionName = "$major.$minor.$patch"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     buildConfigField("String", "SUPABASE_URL", "\"https://isqvbtclykhixguxtlkd.supabase.co\"")
+    // Public ID of the Google "Web" OAuth client that Supabase's Google sign-in uses. It shows in every Google sign-in link.
+    buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"336999699956-792d213n7k1mrso876do6v8tf50g0agn.apps.googleusercontent.com\"")
     buildConfigField("String", "SUPABASE_ANON_KEY", "\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlzcXZidGNseWtoaXhndXh0bGtkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc0NzAxODQsImV4cCI6MjEwMzA0NjE4NH0.qxAoDs4k9V3n7o-4kRHyT3GJbA7yYQ2bbeju3kmMnlM\"")
   }
 
@@ -98,6 +106,10 @@ dependencies {
 
   implementation(libs.work.runtime.ktx)
   implementation(libs.androidx.browser)
+  implementation(libs.androidx.biometric)
+  implementation(libs.androidx.credentials)
+  implementation(libs.androidx.credentials.play)
+  implementation(libs.googleid)
 
   implementation(libs.ktor.client.core)
   implementation(libs.ktor.client.okhttp)

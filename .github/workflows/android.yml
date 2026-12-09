@@ -137,6 +137,8 @@ jobs:
 
       - name: Build Release APK
         env:
+          # The app's version comes from the release tag. A manual run has no tag and builds 1.0.0.
+          NIVI_VERSION: ${{ github.event.release.tag_name }}
           NIVI_KEYSTORE_PASSWORD: ${{ secrets.NIVI_KEYSTORE_PASSWORD }}
           NIVI_KEY_ALIAS: ${{ secrets.NIVI_KEY_ALIAS }}
           NIVI_KEY_PASSWORD: ${{ secrets.NIVI_KEY_PASSWORD }}
