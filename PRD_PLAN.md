@@ -1,6 +1,6 @@
 # Nivi: Product Requirements, Plan and Progress Tracker
 
-Last updated: 2026-12-05
+Last updated: 2026-12-17
 Repo: `imkrishnaaaaaaa/Nivi` (public), branch `main`. It started on 2026-12-05 with a clean SHA-1 history, from the last RupiBook commit `c98a22a`. The old `RupiBook` repo stays public and holds the earlier history.
 Owner: the repo owner. Agents work for the owner and follow Part 1.
 
@@ -11,18 +11,19 @@ Reference docs that stay separate are listed in Part 12.
 ## Overall progress
 
 ```
-[####################....................] 50% of the planned app
+[#####################...................] 53% of the planned app
 ```
 
 How the number works. Every feature below has a size: small 1, medium 2, large 3. Done counts its full size, partly counts half, not started counts 0. Progress is the counted points divided by all points. Update a row and the bar each time a feature lands. Non-goals (Part 2) are not counted.
 
-Today: done 23 points, partly 22 points counted as 11, not started 23 points. (23 + 11) / 68 = 50.0%, shown as 50%. The web app row was dropped on 2026-12-04, when the web app was retired.
+Today: done 27 points, partly 20 points counted as 10, not started 23 points. (27 + 10) / 70 = 52.9%, shown as 53%. The web app row was dropped on 2026-12-04, when the web app was retired. On 2026-12-17 release signing moved to done, and the app lock and update check rows were added.
 
 | Area | Feature | Size | Status |
 |---|---|---|---|
-| Base | Build, CI and release signing | 2 | partly: CI works and signing is coded. No release keystore or signing secrets yet |
+| Base | Build, CI and release signing | 2 | done: v1.0.0 was published as a signed APK. The version now comes from the release tag (13.26) |
 | Base | Supabase sync between phone and server | 3 | partly: works. Review items R1 to R10 fixed (docs/android-review.md section 16), with sync tests against a fake server. Minor items R11 to R18 open |
-| Base | Sign in: Google, email, password reset | 2 | done |
+| Base | Sign in: Google, email, password reset | 2 | done. In-app Google sign-in is built and waits for an owner step (13.26) |
+| Base | App lock with the phone's own screen lock | 1 | done: checked on the emulator 2026-12-09 (13.26) |
 | Base | Database migrations 001 to 003 live | 1 | done |
 | Money | Add and edit expenses | 2 | done |
 | Money | Categories, subcategories, payment methods screens | 2 | done (staged 2026-12-01) |
@@ -39,7 +40,7 @@ Today: done 23 points, partly 22 points counted as 11, not started 23 points. (2
 | Capture | Email receipt capture | 2 | not started |
 | Capture | Receipt photo (OCR) | 2 | not started |
 | Capture | Review queue for drafts | 2 | not started |
-| Planned | Investments: SIP, FD, RD, bonds | 3 | partly: screens built 2026-12-02 (add, edit, delete, payout schedule, mark as received, fund NAV from AMFI, gain and yearly return) on the live holdings and holding_transactions tables, checked on the emulator in demo mode 2026-12-02. Not checked against the real server. No SMS matching |
+| Planned | Investments: SIP, FD, RD, bonds | 3 | partly: screens built 2026-12-02 (add, edit, delete, payout schedule, mark as received, fund NAV from AMFI, gain and yearly return) on the live holdings and holding_transactions tables, checked on the emulator in demo mode 2026-12-02. Own payout list per holding added 2026-12-17 (13.27). Not checked against the real server. No SMS matching |
 | Planned | Import CAS statement for fund units (13.8) | 2 | partly: built 2026-12-02, checked on the emulator with a made-up password locked PDF and the live AMFI file. Not checked with a real CAMS or KFintech statement |
 | Planned | Moves between own accounts, Cash in hand, balances (13.24) | 3 | partly: built and staged 2026-12-01, needs migration 004 run |
 | Planned | Weekly backup (13.23.5) | 1 | done: a JSON file of every phone table in Downloads/Nivi each week, newest 4 kept, "Back up now" in Settings. No restore screen yet |
@@ -55,6 +56,7 @@ Today: done 23 points, partly 22 points counted as 11, not started 23 points. (2
 | Quality | UX backlog: swipe actions, "Discard changes?", large font | 2 | done: swipe left to delete with Undo, "Discard changes?" on the edit sheet, checked at 2x text, "Set balance" on accounts never set |
 | Quality | Automatic tests for sync and migrations | 2 | done: 17 emulator tests (sync against a fake server, migrations, cleanup, backup) |
 | Release | Install without the Play Protect block | 2 | not started, waits for the owner's message |
+| Release | Update check and notice for new releases | 1 | done: checked on the emulator 2026-12-09 with a test build (13.26) |
 
 ### Rename to Nivi: what is left (2026-12-04)
 
@@ -62,11 +64,11 @@ The app was renamed from RupiBook to Nivi, app ID `com.nivi.app`. All code, buil
 
 - [ ] Owner: Supabase, Authentication, URL Configuration: add `com.nivi.app://auth/callback`. Google sign-in fails until this is done. Remove `com.rupibook.app://auth/callback` once RupiBook is uninstalled.
 - [ ] Owner: Google Cloud, OAuth consent screen: set the app name to Nivi.
-- [ ] Owner: make the release keystore and add 4 secrets to the Nivi repo: `KEYSTORE_BASE64`, `NIVI_KEYSTORE_PASSWORD`, `NIVI_KEY_ALIAS`, `NIVI_KEY_PASSWORD`. No keystore was ever made, so there are no old secrets to copy. Until then release APKs are unsigned. See Phase 7.
+- [x] Owner: make the release keystore and add 4 secrets to the Nivi repo. Done before v1.0.0: GitHub's reply for that release lists a signed `app-release.apk`. Backup of the keystore in 2 safe places: owner to confirm.
 - [x] Local signing environment variables: checked 2026-12-04, none existed, nothing to rename.
 - [ ] Owner: Cloudflare: delete or pause the old web app worker.
 - [ ] Owner: on the phone, open RupiBook and let it sync, install Nivi, sign in, check the data, then uninstall RupiBook. The phone treats Nivi as a new app with empty local data.
-- [ ] In-app Google sign-in (Credential Manager with Supabase `signInWithIdToken`) instead of the Chrome tab, so the Google page stops showing the Supabase address. Owner picked this on 2026-12-04. Needs an Android OAuth client for `com.nivi.app` in Google Cloud and its ID in the Supabase Google provider. Design first.
+- [~] In-app Google sign-in (Credential Manager with Supabase `signInWithIdToken`) instead of the Chrome tab. Built in commit `4a76fb2` (13.26). Until the owner makes an Android OAuth client for `com.nivi.app` in Google Cloud, the phone's sheet fails and the app falls back to the Chrome tab. A real sign-in is not tested yet.
 - [ ] With the new Supabase project: rename the project, the pg_cron jobs `rupibook-autopay` and `rupibook-budget-alerts`, and the header comments in `supabase/schema.sql` and the migrations. Migrations that already ran are never edited, so new names go in a new migration.
 - [x] New home, done 2026-12-05: a new public repo `imkrishnaaaaaaa/Nivi` with a clean history, local folder `~/Personal/Projects/Nivi`, agent memory moved. The owner keeps the old `RupiBook` repo public as it is. Its history holds the old DB password from commit `d9cbfa0`, which no longer works (changed 2026-11-26 and again 2026-12-05). The first try at this repo used SHA-256 object hashes, and GitHub's checkout step for Actions reads only SHA-1, so every run failed. It was renamed `Nivi-old` and this repo was remade as SHA-1.
 - [ ] `docs/android-review.md` still says RupiBook. Another session owns it, so rename it there.
@@ -296,7 +298,7 @@ This part is a snapshot from before the 2026-11-25 rebuild. The screens, navigat
 
 - [x] `AuthProvider` interface
 - [x] `SupabaseAuthProvider`: email/password, session in DataStore (claimed)
-- [x] Biometric unlock on app resume (claimed)
+- [x] App lock with the phone's own screen lock on open and after 1 minute away (verified 2026-12-09 on the emulator, 13.26)
 - [x] AuthScreen: login, sign up, Google button (claimed)
 - [~] Google OAuth: PKCE and deep link code exist in `SupabaseAuthProvider.kt`, `MainActivity.kt` and the manifest. Supabase dashboard config not done. Not tested.
 - [ ] Supabase dashboard: Google provider with redirect `com.nivi.app://auth/callback`
@@ -368,7 +370,7 @@ See Part 6 for the full list.
 - [ ] CSV and JSON export and import
 - [ ] Google Drive backup (optional)
 - [ ] Push notifications: budget alerts, autopay, daily digest
-- [ ] Biometric lock settings: timeout, quick unlock
+- [x] App lock switch in Settings, on by default. The away time is fixed at 1 minute (verified 2026-12-09 on the emulator)
 - [ ] Accessibility: TalkBack labels, large fonts, contrast, touch targets
 - [ ] Light, dark and system theme with Material 3 dynamic colors
 - [ ] Onboarding flow for new users
@@ -377,11 +379,11 @@ See Part 6 for the full list.
 ### Phase 7. Release and web app parity
 
 - [x] CI workflow exists (build, test, lint, upload debug APK)
-- [ ] Generate a release keystore and back it up in 2 encrypted places. Never commit it.
+- [~] Generate a release keystore and back it up in 2 encrypted places. Never commit it. Made by the owner. Backup not confirmed.
 - [x] `signingConfigs` in `app/build.gradle.kts`, keys read from the `NIVI_` environment variables
 - [x] CI release upload path: the release job renames the APK to `Nivi-<tag>.apk` (or `Nivi-<tag>-unsigned.apk`) and uploads `Nivi-*.apk`
-- [ ] Turn on R8 for release (`isMinifyEnabled`, `isShrinkResources`) with keep rules for Ktor, kotlinx.serialization and Room, then test on a device
-- [ ] GitHub Release with signed APK and checksums
+- [~] Turn on R8 for release (`isMinifyEnabled`, `isShrinkResources`) with keep rules for Ktor, kotlinx.serialization and Room, then test on a device. R8 is on. Not yet checked: a local release build with the new Google sign-in, app lock and update code, and whether Credential Manager needs a keep rule.
+- [~] GitHub Release with signed APK and checksums. v1.0.0 is signed. No checksums yet.
 - [ ] Obtainium test install from GitHub Releases
 - [ ] Web app: schema update (accounts, type, capture_events) and regenerated Supabase types
 - [ ] Web app: screens for income, accounts and review queue
@@ -550,7 +552,7 @@ Axio (`com.bytescove.axio`, Bytes Cove) is the reference app. Its store listing 
 | Multi-currency, custom month start | no | yes | not started |
 | Offline-first | yes | yes | claimed done (Room + outbox) |
 | Multi-device sync | yes | no | claimed done |
-| Biometric lock | no | yes | claimed done |
+| Biometric lock | no | yes | done, verified 2026-12-09 on the emulator |
 | Private mode, no cloud | no | yes | not started |
 | CSV/JSON export, Drive backup | no | yes | not started |
 | Widgets, Quick Settings, tablet layout | no | yes | not started |
@@ -1202,6 +1204,7 @@ Built:
 - Account types explained in the add account sheet. "Cash" is now "Cash in hand".
 - Credit score reminder day moved to Settings, under Reminders.
 - Bank badges: each account shows a round badge in its bank's colour with short letters (HD for HDFC, PT for Paytm). No logo files, because logos are the banks' trademarks and this repo is public. Owner chose this over fetching or bundling real logos.
+- Changed by the owner on 2026-12-05: real logos now live in a private Supabase bucket (migration 005), never in the repo. Migration 006 holds the list of 63 banks, and `supabase/upload-bank-logos.sh` uploads the logos. The letter badge stays as the fallback.
 - Older credit scores: the add score sheet takes any past date, with a hint on how to jump years.
 
 Owner setup needed in Supabase for email sign in:
@@ -1539,3 +1542,57 @@ Home      Money      ( + )      Khata      Ask AI
 **Built (2026-12-02).** The bar shows Home, Add and Money, with Add in the middle and always in the brand colour. When Khata and Ask AI land, Money moves to the second slot and Add stays in the middle.
 
 **Rollout.** The bar shows a tab only once its feature exists, so it never shows an empty tab. Build after 13.24, because Money gets its new shape there. The bell and the avatar (Settings) stay in the top bar on every tab.
+
+### 13.26 App lock, update check, version from tag, in-app Google sign-in (commit `4a76fb2`, 2026-12-09)
+
+**Owner decisions (2026-12-09).** Use the phone's own lock, not a new one made for the app. On by default, with a Settings switch. Lock after 1 minute away. Check for new releases, notify, and show the update in Settings. Take the version from the release tag. Finish in-app Google sign-in.
+
+**Built:**
+- App lock (`ui/shell/AppLock.kt`): the phone's fingerprint, face, pattern, PIN or password through BiometricPrompt. It locks on a fresh open and after 1 minute away. The Recent apps preview is hidden while the lock is on (Android 13 and newer). A phone with no screen lock never locks, and the switch shows how to set one. Turning the lock off asks for the phone's lock first.
+- Update check (`data/Updates.kt`, `work/UpdateWorker.kt`): reads the newest GitHub release once a day, and on open when the last check is over 6 hours old. Each new version is announced once with a notification. Settings shows a blue to purple card with a "Download update" button, and an About row that checks on tap. A release with no APK attached yet is ignored.
+- Version from tag: CI passes the release tag as `NIVI_VERSION`. `v1.2.3` gives version name 1.2.3 and version code 10203. A bad tag fails the build. Builds without a tag are 1.0.0. The owner never edits a version in code: publish a release tagged like `v1.0.2`.
+- In-app Google sign-in: Credential Manager shows the phone's account sheet, and the token goes to Supabase with a nonce. On any sheet error the app falls back to the Chrome tab. Cancel does nothing.
+
+**Verified on 2026-12-09** (emulator `avanti_test`, test build tagged v0.9.0): version 0.9.0 and code 900 from the tag. The Google sheet opens and Back returns to login with no error. Lock: on by default, a fresh open locks, 10 s away stays open, 62 s away locks, rotation gives no extra prompt, Back on the lock cover leaves the app, turning it off needs the PIN. The update notification and the Settings card show. 131 unit tests and 21 emulator tests passed before the last small edits to `Notifier.kt`, `Updates.kt` and `SettingsScreen.kt`.
+
+**Not verified:**
+- A real in-app Google sign-in. It needs the owner step below and a Google account.
+- The "Download update" tap and installing over the old app.
+- A local release build with R8 on this code. The run was stopped on 2026-12-09.
+- The full test run after the last small edits.
+- Device lock on Android 9 and 10.
+
+**Owner steps:**
+1. Google Cloud, same project as the web client `336999699956-...`: create an Android OAuth client for package `com.nivi.app` with the release key's SHA-1. Get the SHA-1 in your own Terminal with `keytool -list -v -keystore <your keystore> -alias nivi`. Add the debug SHA-1 too, for emulator tests.
+2. Supabase, Authentication, Google provider: check that Client IDs include the web client ID.
+3. Publish a release tagged `v1.0.1` to try the update flow on the phone.
+
+**Open (agent):**
+- Run `./gradlew :app:assembleRelease` and check R8 keeps the Credential Manager classes. Add a keep rule only if the build or a run proves it is needed.
+- Rerun the unit and emulator tests.
+- The notification's small icon shows as a plain circle, because there is no one-colour icon yet.
+
+### 13.27 Release checks: delete and Undo, alert taps, own payout list (2026-12-17)
+
+**Owner request (2026-12-17).** Basic home, add, edit, delete and Undo must work with no issues for the first release. Check the notification taps and other actions. Payouts of bonds and FDs are not always regular, so the owner must be able to set them and mark each one received.
+
+**Owner decisions (2026-12-17).** An "Edit payouts" list on the FD, RD or bond page, starting from the calculated payouts. Each row has a date, interest and principal back. Rows can be changed, added or removed. "Reset to calculated" undoes it all. The list is saved in the holding's terms as `payouts`, so it syncs with no new SQL. An empty interest box means auto: the interest scales with the principal still owed. Typed interest is never changed.
+
+**Built:**
+- Own payout list: `Holdings.readPlan`, `planJson`, `startPlan`, `planProblem` and `planned` in `finance/Holdings.kt`. The page, next payout, value and "Received so far" all read the list when there is one. The editor sheet in `InvestScreens.kt` warns on two payouts on one day and on an empty list, asks before throwing edits away, and its Save has Undo. A list equal to the calculated one is not stored.
+- Bond fix: a first coupon at a month end (30 Jun) drifted to 30 Mar, one day before maturity, which made an extra payout. A coupon within 7 days before maturity is now the maturity payout.
+- Crash fix: on a card page, swipe deleting a row and then swiping the row that took its place crashed the app ("Cannot round NaN value"). Each expense row now keeps its own swipe state.
+- Alert taps: tapping a budget or score notification opens the bell list. Before, it opened the app on the last screen.
+- Panels: taps on empty space in the bell list, Settings or Search no longer reach the page below, and screen readers skip the hidden page. Before, a tap there typed into the Add keypad.
+
+**Verified on 2026-12-17** (emulator, demo mode, debug build): add then Undo, home swipe delete then Undo, edit amount, edit sheet delete then Undo, card page swipe delete twice with no crash (the crash came back when the fix was taken out), Search swipe delete then Undo, income add, edit, delete then Undo, move add, credit score delete then Undo, FD delete then Undo, payout received, not received, then Undo, the payout editor (typed interest, principal paid back early halves the later auto interest, totals, remove a row, same day error, Back twice keeps the edits, Discard, rotation, Save then Undo), bell delete then Undo, tap to mark read, mark all read, alert tap opens the bell list. 144 unit tests and 27 emulator tests pass. SyncTest has 6 new tests for Undo during and after a server delete, and for the payout list going up and coming back.
+
+**Not verified:**
+- Any of this against the real server or on the owner's phone.
+- The lounge visit Undo.
+- The update notification tap (it opens the release page in a browser, unchanged).
+- Opening the app from Recent apps after an alert tap. The code skips the bell then, but the emulator could not drive that path.
+
+**Known gaps:**
+- Deleting an account asks first and has no Undo. Its expenses and moves stay, without the account.
+- The Undo toast shows for 5 seconds.

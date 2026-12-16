@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Offset
 import com.nivi.app.ui.components.Feel
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Plus
+import com.composables.icons.lucide.X
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
@@ -290,6 +291,8 @@ fun HoldingSheet(existing: HoldingEntity?, toast: ToastState, onClose: () -> Uni
 
   fun terms() = buildJsonObject {
     put("version", 1)
+    // The owner's own payout list has no box here. It is kept, and changed from "Edit payouts".
+    if (kind != Kind.MF) t["payouts"]?.let { put("payouts", it) }
     val a = toPaise(amount); val r = toPaise(rate)
     when (kind) {
       Kind.FD -> { put("principal", a); put("rate_bps", r); put("compounding", 4); put("payout_per_year", perYear); put("start_date", start); put("maturity_date", end) }
@@ -447,6 +450,8 @@ fun HoldingPage(
   val k = Kind.of(h.type) ?: return
   val t = termsOf(h)
   val v = Holdings.view(k, t, today, navOf(t, funds))
+  var editPlan by rememberSaveable { mutableStateOf(false) }
+  if (editPlan) PayoutPlanSheet(h, k, toast) { editPlan = false }
   androidx.activity.compose.BackHandler(onBack = onClose)
   Column(Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding())) {
     Row(Modifier.fillMaxWidth().padding(end = Space.lg), verticalAlignment = Alignment.CenterVertically) {
@@ -472,6 +477,10 @@ fun HoldingPage(
       }
       if (k == Kind.MF && v.steps.size >= 2 && v.gain != null) FundGrowth(v.steps, v.value, today, Modifier.padding(horizontal = Space.lg, vertical = Space.sm))
       Payouts(h, k, v, toast)
+      if (k != Kind.MF) com.nivi.app.ui.components.LinkText(
+        if (Holdings.readPlan(t) != null) "Edit your payout list" else "Edit payouts", { editPlan = true },
+        Modifier.padding(horizontal = Space.lg, vertical = Space.sm),
+      )
     }
     PrimaryButton("Edit investment", { onEdit(h) }, Modifier.padding(horizontal = Space.lg, vertical = Space.md))
   }
@@ -668,3 +677,96 @@ fun CasImportSheet(uri: android.net.Uri, holdings: List<HoldingEntity>, toast: T
   }
 }
 
+
+/** One payout row while it is being edited. Amounts are typed text, interest empty means auto. */
+private data class PlanDraft(val date: String, val principal: String, val interest: String)
+
+/**
+ * The owner's own payout list for a bond, FD or RD that does not pay the textbook way.
+ * It starts from the calculated list. Saving the calculated list unchanged stores nothing, so Reset is a plain way back.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PayoutPlanSheet(h: HoldingEntity, kind: Kind, toast: ToastState, onClose: () -> Unit) {
+  val c = nivi
+  val store = NiviApplication.instance.container.money
+  val scope = rememberCoroutineScope()
+  val today = LocalDate.now()
+  val t = termsOf(h)
+  val calc = Holdings.view(kind, JsonObject(t - "payouts"), today).schedule
+  fun draftsOf(rows: List<Holdings.PlanRow>) = rows.map { PlanDraft(it.date.toString(), rupeeText(it.principalPaise), it.interestPaise?.let { p -> BigDecimal.valueOf(p, 2).stripTrailingZeros().toPlainString() } ?: "") }
+  // Saved as text, so a rotation keeps the edits.
+  val saver = androidx.compose.runtime.saveable.listSaver<androidx.compose.runtime.snapshots.SnapshotStateList<PlanDraft>, String>(
+    save = { l -> l.flatMap { listOf(it.date, it.principal, it.interest) } },
+    restore = { f -> androidx.compose.runtime.mutableStateListOf(*f.chunked(3).map { PlanDraft(it[0], it[1], it[2]) }.toTypedArray()) },
+  )
+  val start = remember { draftsOf(Holdings.readPlan(t) ?: Holdings.startPlan(calc)) }
+  val rows = rememberSaveable(saver = saver) { androidx.compose.runtime.mutableStateListOf(*start.toTypedArray()) }
+  var busy by remember { mutableStateOf(false) }
+  val plan = rows.map { Holdings.PlanRow(LocalDate.parse(it.date), toPaise(it.principal), it.interest.takeIf(String::isNotEmpty)?.let(::toPaise)) }
+  val worked = Holdings.planned(plan, calc.firstOrNull()?.interestPaise ?: 0, calc.sumOf { it.principalPaise })
+  val problem = Holdings.planProblem(plan)
+  val dirty by rememberUpdatedState(rows.toList() != start)
+  var askDiscard by remember { mutableStateOf(false) }
+  val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { v ->
+    if (v == SheetValue.Hidden && dirty) { askDiscard = true; false } else true
+  })
+  if (askDiscard) AlertDialog(
+    onDismissRequest = { askDiscard = false; scope.launch { sheet.show() } }, containerColor = c.surface,
+    title = { Text("Discard changes?", style = NiviType.title, color = c.text1) },
+    text = { Text("Your edits will be lost.", style = NiviType.body, color = c.text2) },
+    confirmButton = { TextButton({ askDiscard = false; onClose() }) { Text("Discard", color = c.danger) } },
+    dismissButton = { TextButton({ askDiscard = false; scope.launch { sheet.show() } }) { Text("Keep editing", color = c.brand) } },
+  )
+  ModalBottomSheet({ if (dirty) askDiscard = true else onClose() }, sheetState = sheet, containerColor = c.surface,
+    shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)) {
+    Box(Modifier.fillMaxWidth()) {
+      Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.lg)) {
+        Text("Payouts of ${h.name}", style = NiviType.title, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
+        Text("Set each date and amount the way your bond or deposit really pays. Leave interest empty and it is worked out from the principal still owed.",
+          style = NiviType.caption, color = c.text2, modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.xs))
+        // Sorted by date on screen too, so the auto interest reads top to bottom.
+        // The worked list is sorted the same stable way, so place n here is place n there, even for two rows on one day.
+        rows.withIndex().sortedBy { it.value.date }.forEachIndexed { n, (i, r) ->
+          val auto = worked.getOrNull(n)?.interestPaise ?: 0
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { DateField("Payout ${n + 1}", r.date, required = false) { rows[i] = r.copy(date = it) } }
+            IconButton(Lucide.X, "Remove payout ${n + 1}", { rows.removeAt(i) }, tint = c.text2)
+          }
+          Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            InputBox(r.interest, { rows[i] = r.copy(interest = cleanAmount(it, r.interest)) }, "Interest, auto ${money(auto)}", Modifier.weight(1f), number = true)
+            InputBox(r.principal, { rows[i] = r.copy(principal = cleanAmount(it, r.principal)) }, "Principal back", Modifier.weight(1f), number = true)
+          }
+        }
+        Row(Modifier.padding(horizontal = Space.lg, vertical = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.xl)) {
+          com.nivi.app.ui.components.LinkText("Add a payout", {
+            // A month after the last one, the usual gap. The owner changes it in the calendar.
+            val last = rows.maxOfOrNull { it.date }?.let(LocalDate::parse) ?: today
+            rows.add(PlanDraft(last.plusMonths(1).toString(), "", ""))
+          }, adds = true)
+          if (calc.isNotEmpty()) com.nivi.app.ui.components.LinkText("Reset to calculated", { rows.clear(); rows.addAll(draftsOf(Holdings.startPlan(calc))) })
+        }
+        val total = worked.sumOf { it.interestPaise + it.principalPaise }
+        if (problem == null) Text("In all ${money(total)} over ${worked.size} ${if (worked.size == 1) "payout" else "payouts"}",
+          style = NiviType.bodyStrong, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.sm))
+        PrimaryButton(problem ?: "Save payouts", enabled = problem == null && !busy, loading = busy,
+          modifier = Modifier.padding(horizontal = Space.lg).fillMaxWidth(), onClick = {
+            if (busy) return@PrimaryButton
+            busy = true
+            scope.safeLaunch(toast, finally = { busy = false }) {
+              // The calculated list saved unchanged is no list of its own, so later term edits still flow through.
+              val own = plan.sortedBy { it.date } != Holdings.startPlan(calc)
+              val terms = if (own) JsonObject(t + ("payouts" to Holdings.planJson(plan))) else JsonObject(t - "payouts")
+              store.saveHolding(h.copy(terms = terms.toString()))
+              NiviApplication.instance.container.finance.syncInBackground()
+              toast.show(if (own) "Saved your payouts" else "Using the calculated payouts", "Undo" to {
+                store.saveHolding(h); NiviApplication.instance.container.finance.syncInBackground()
+              }, feel = Feel.SUCCESS)
+              onClose()
+            }
+          })
+      }
+      ToastHost(toast, Modifier.align(Alignment.TopCenter))
+    }
+  }
+}

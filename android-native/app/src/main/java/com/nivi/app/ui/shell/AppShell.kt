@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
@@ -96,6 +97,14 @@ private val TABS = listOf(Tab("Home", Lucide.House), Tab("Add", Lucide.CirclePlu
 private const val ADD_TAB = 1
 private enum class Overlay { SETTINGS, INBOX, SEARCH }
 
+/** A full screen panel over the pages. It takes every touch, so a tap on its empty space never reaches the page below. */
+@Composable
+private fun Panel(content: @Composable () -> Unit) =
+  Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) { content() }
+
+/** Set when an alert's notification is tapped. The shell opens the bell list and clears it. */
+val openInbox = kotlinx.coroutines.flow.MutableStateFlow(false)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
@@ -112,6 +121,8 @@ fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
   // Same wrapping as account: Pair(null, Unit) means a new score, null means closed.
   var score by remember { mutableStateOf<Pair<com.nivi.app.data.local.entity.CreditScoreEntity?, Unit>?>(null) }
   var overlay by remember { mutableStateOf<Overlay?>(null) }
+  val wantInbox by openInbox.collectAsStateWithLifecycle()
+  LaunchedEffect(wantInbox) { if (wantInbox) { overlay = Overlay.INBOX; openInbox.value = false } }
   val sync by f.syncState.collectAsStateWithLifecycle()
   val notesFlow = remember(session.bookId) { money.notes() }
   val notes by notesFlow.collectAsStateWithLifecycle(emptyList())
@@ -130,7 +141,8 @@ fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
   androidx.compose.runtime.CompositionLocalProvider(com.nivi.app.ui.components.LocalToast provides toast) {
   Box(Modifier.fillMaxSize().background(c.bg)) {
     // The bars float over the pages so lists scroll under their glass. Pages pad their top and end by the bars' heights.
-    Box(Modifier.fillMaxSize()) {
+    // While a panel covers the pages, screen readers skip them, so focus can not wander behind the panel.
+    Box(Modifier.fillMaxSize().then(if (overlay != null) Modifier.clearAndSetSemantics {} else Modifier)) {
       HorizontalPager(pager, Modifier.fillMaxSize().hazeSource(glass), beyondViewportPageCount = 1) { page ->
         val pad = PaddingValues(top = headerHeight, bottom = navHeight + Space.lg)
         when (page) {
@@ -160,7 +172,7 @@ fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
         .statusBarsPadding().fillMaxWidth().padding(start = Space.lg, end = Space.sm, top = Space.sm, bottom = Space.sm), verticalAlignment = Alignment.CenterVertically) {
         Text(if (pager.currentPage == 0) greeting else TABS[pager.currentPage].label, style = NiviType.headline, color = c.text1, modifier = Modifier.weight(1f))
         Box {
-          IconButton(Lucide.Bell, if (unread > 0) "$unread unread notifications" else "Notifications", { overlay = Overlay.INBOX })
+          IconButton(Lucide.Bell, if (unread > 0) "$unread unread ${if (unread == 1) "notification" else "notifications"}" else "Notifications", { overlay = Overlay.INBOX })
           if (unread > 0) Box(
             Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(18.dp).clip(CircleShape).background(c.danger),
             contentAlignment = Alignment.Center,
@@ -183,14 +195,16 @@ fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
       overlay == Overlay.SEARCH,
       enter = slideInVertically(tween(Motion.PAGE, easing = Motion.EaseOut)) { it / 6 } + fadeIn(tween(Motion.SMALL)),
       exit = slideOutVertically(tween(Motion.SMALL)) { it / 6 } + fadeOut(tween(Motion.SMALL)),
-    ) { SearchScreen(data, open) { overlay = null } }
+    ) { Panel { SearchScreen(data, open) { overlay = null } } }
     AnimatedVisibility(
       overlay == Overlay.SETTINGS || overlay == Overlay.INBOX,
       enter = slideInHorizontally(tween(Motion.PAGE, easing = Motion.EaseOut)) { it },
       exit = slideOutHorizontally(tween(Motion.SMALL)) { it },
     ) {
-      if (overlay == Overlay.INBOX) InboxScreen(toast) { overlay = null }
-      else SettingsScreen(session, data, theme, onTheme, toast) { overlay = null }
+      Panel {
+        if (overlay == Overlay.INBOX) InboxScreen(toast) { overlay = null }
+        else SettingsScreen(session, data, theme, onTheme, toast) { overlay = null }
+      }
     }
     if (overlay != null) BackHandler { overlay = null }
     // Last in the box so the capsule shows above Settings, Search and the bell list too.

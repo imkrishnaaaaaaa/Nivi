@@ -51,6 +51,8 @@ class SyncTest {
   class FakeServer {
     val tables = mutableMapOf<String, MutableList<JsonObject>>()
     var refuse: (table: String, row: JsonObject) -> HttpStatusCode? = { _, _ -> null }
+    /** Runs while a delete request is on its way, to act out a tap that lands mid-upload. */
+    var onDelete: (table: String) -> Unit = {}
     fun rows(t: String) = tables.getOrPut(t) { mutableListOf() }
 
     private fun eqFilters(params: List<Pair<String, String>>) =
@@ -87,7 +89,7 @@ class SyncTest {
           list.indices.filter { list[it].matches(f) }.forEach { i -> list[i] = JsonObject(list[i] + change) }
           respond("", HttpStatusCode.NoContent)
         }
-        HttpMethod.Delete -> { rows(table).removeAll { it.matches(f) }; respond("", HttpStatusCode.NoContent) }
+        HttpMethod.Delete -> { onDelete(table); rows(table).removeAll { it.matches(f) }; respond("", HttpStatusCode.NoContent) }
         else -> respond("", HttpStatusCode.MethodNotAllowed)
       }
     }
@@ -175,6 +177,91 @@ class SyncTest {
     server.rows("expenses").clear()
     repo.sync()
     assertEquals(null, db.mirrorDao().expense(id))
+  }
+
+  private fun onServer(table: String, id: UUID) = server.rows(table).any { it["id"]?.jsonPrimitive?.content == id.toString() }
+
+  @Test fun undoBeforeUploadKeepsExpense() = runBlocking {
+    val id = spend(700)
+    repo.sync()
+    val e = db.mirrorDao().expense(id)!!
+    repo.deleteExpense(id)
+    repo.restoreExpense(e)
+    repo.sync()
+    assertTrue(onServer("expenses", id))
+    assertEquals(SyncStatus.SYNCED, status(id))
+    assertEquals(null, db.mirrorDao().expense(id)!!.deletedAt)
+  }
+
+  @Test fun undoAfterServerDeleteUploadsExpenseAgain() = runBlocking {
+    val id = spend(700)
+    repo.sync()
+    val e = db.mirrorDao().expense(id)!!
+    repo.deleteExpense(id)
+    repo.sync()
+    assertEquals(false, onServer("expenses", id))
+    repo.restoreExpense(e)
+    repo.sync()
+    assertTrue(onServer("expenses", id))
+    assertEquals(SyncStatus.SYNCED, status(id))
+    // A later pull must not take it away again.
+    repo.sync()
+    assertEquals(null, db.mirrorDao().expense(id)!!.deletedAt)
+  }
+
+  @Test fun undoDuringDeleteUploadKeepsExpense() = runBlocking {
+    val id = spend(700)
+    repo.sync()
+    val e = db.mirrorDao().expense(id)!!
+    repo.deleteExpense(id)
+    server.onDelete = { t -> if (t == "expenses") runBlocking { repo.restoreExpense(e) } }
+    repo.sync()
+    server.onDelete = {}
+    assertEquals(null, db.mirrorDao().expense(id)!!.deletedAt)
+    repo.sync()
+    assertTrue(onServer("expenses", id))
+    assertEquals(SyncStatus.SYNCED, status(id))
+  }
+
+  @Test fun undoAfterServerDeleteUploadsScoreAgain() = runBlocking {
+    money.addScore(760, "CIBIL", Clock.System.now(), "")
+    repo.sync()
+    val s = db.localDao().scoresWith(book, SyncStatus.SYNCED).single()
+    money.deleteScore(s)
+    repo.sync()
+    assertEquals(false, onServer("credit_scores", s.id))
+    money.restoreScore(s)
+    repo.sync()
+    repo.sync()
+    assertTrue(onServer("credit_scores", s.id))
+    assertEquals(null, db.localDao().score(s.id)!!.deletedAt)
+  }
+
+  @Test fun undoAfterServerDeleteUploadsNoteAgain() = runBlocking {
+    money.notify("budget", "Food at 80%", "You have spent 80% of Food")
+    repo.sync()
+    val n = db.localDao().notesWith(book, SyncStatus.SYNCED).single()
+    money.deleteNote(n)
+    repo.sync()
+    assertEquals(false, onServer("notifications", n.id))
+    money.restoreNote(n)
+    repo.sync()
+    repo.sync()
+    assertTrue(onServer("notifications", n.id))
+    assertEquals(null, db.localDao().note(n.id)!!.deletedAt)
+  }
+
+  @Test fun ownPayoutListUploadsAndComesBack() = runBlocking {
+    val now = Clock.System.now()
+    val plan = com.nivi.app.finance.Holdings.planJson(listOf(com.nivi.app.finance.Holdings.PlanRow(java.time.LocalDate.of(2026, 6, 30), 0, 270_000)))
+    val h = com.nivi.app.data.local.entity.HoldingEntity(UUID.randomUUID(), book, "bond", "Muthoot", createdAt = now, updatedAt = now,
+      terms = JsonObject(mapOf("payouts" to plan)).toString())
+    money.saveHolding(h)
+    repo.sync()
+    db.localDao().deleteHoldings(listOf(h.id))
+    repo.sync()
+    val back = Json.parseToJsonElement(db.localDao().holding(h.id)!!.terms).jsonObject
+    assertEquals(plan, back["payouts"])
   }
 
   @Test fun oneRefusedScoreDoesNotStopTheOthers() = runBlocking {

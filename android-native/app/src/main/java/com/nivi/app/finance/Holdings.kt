@@ -56,6 +56,51 @@ object Holdings {
     return (out + left.map { Row(it.date, it.amountPaise, it) }).sortedBy { it.date }
   }
 
+  /**
+   * One payout in the owner's own list, for bonds and FDs that do not pay the textbook way.
+   * interestPaise null means worked out by the app: the usual interest for one period,
+   * cut down in step with the principal already paid back.
+   */
+  data class PlanRow(val date: LocalDate, val principalPaise: Long, val interestPaise: Long?)
+
+  /** The owner's list from terms, or null when there is none and the calculated list applies. */
+  fun readPlan(t: JsonObject): List<PlanRow>? = (t["payouts"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { e ->
+    val o = e as? JsonObject ?: return@mapNotNull null
+    val date = o.date("date") ?: return@mapNotNull null
+    val principal = (o["principal"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null
+    PlanRow(date, principal, (o["interest"] as? JsonPrimitive)?.longOrNull)
+  }
+
+  fun planJson(rows: List<PlanRow>) = kotlinx.serialization.json.JsonArray(rows.sortedBy { it.date }.map { r ->
+    JsonObject(buildMap {
+      put("date", JsonPrimitive(r.date.toString())); put("principal", JsonPrimitive(r.principalPaise))
+      r.interestPaise?.let { put("interest", JsonPrimitive(it)) }
+    })
+  })
+
+  /** The calculated list as a starting point for editing, every interest left to the app. */
+  fun startPlan(schedule: List<Payout>) = schedule.map { PlanRow(it.date, it.principalPaise, null) }
+
+  /** Why the list can not be saved, or null when it can. One payout a day, since a day is how a received payout is matched. */
+  fun planProblem(rows: List<PlanRow>): String? {
+    if (rows.isEmpty()) return "Add a payout, or reset to the calculated list."
+    val twice = rows.groupBy { it.date }.entries.firstOrNull { it.value.size > 1 }?.key ?: return null
+    return "Two payouts are on ${twice.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy"))}. Keep one."
+  }
+
+  /** perPeriod is one period's interest on the full principal. Each auto row earns it on what is still owed before that row. */
+  fun planned(rows: List<PlanRow>, perPeriod: Long, principal: Long): List<Payout> {
+    var paidBack = 0L
+    return rows.sortedBy { it.date }.map { r ->
+      val left = (principal - paidBack).coerceAtLeast(0)
+      val interest = r.interestPaise ?: if (principal <= 0) perPeriod else
+        java.math.BigDecimal(perPeriod).multiply(java.math.BigDecimal(left))
+          .divide(java.math.BigDecimal(principal), 0, java.math.RoundingMode.HALF_EVEN).toLong()
+      paidBack += r.principalPaise
+      Payout(r.date, interest, r.principalPaise)
+    }
+  }
+
   private fun JsonObject.long(k: String) = (this[k] as? JsonPrimitive)?.longOrNull ?: 0L
   private fun JsonObject.int(k: String, default: Int = 0) = (this[k] as? JsonPrimitive)?.intOrNull ?: default
   private fun JsonObject.date(k: String) = (this[k] as? JsonPrimitive)?.content?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -68,37 +113,40 @@ object Holdings {
     var gain: Long? = null
     var yearly: Double? = null
     var steps: List<Pair<LocalDate, Long>> = emptyList()
+    val plan = readPlan(t)
+    // The owner's own list wins over the calculated one. Its auto interest builds on the calculated period.
+    fun own(calc: List<Payout>) = plan?.let { planned(it, calc.firstOrNull()?.interestPaise ?: 0, calc.sumOf { p -> p.principalPaise }) } ?: calc
     when (kind) {
       Kind.FD -> {
         invested = t.long("principal")
         val start = t.date("start_date"); val end = t.date("maturity_date")
         val perYear = t.int("payout_per_year")
-        schedule = when {
+        schedule = own(when {
           start == null || end == null || invested <= 0 -> emptyList()
           perYear in listOf(1, 2, 4, 12) -> InvestmentMath.fdPayouts(invested, t.int("rate_bps"), perYear, start, end)
           else -> {
             val atEnd = InvestmentMath.fdMaturity(invested, t.int("rate_bps"), t.int("compounding", 4), start, end)
             listOf(Payout(end, atEnd - invested, invested))
           }
-        }
+        })
         value = invested + schedule.sumOf { it.interestPaise }
       }
       Kind.RD -> {
         val each = t.long("instalment"); val months = t.int("months"); val start = t.date("start_date")
         val paid = if (start == null) 0 else (ChronoUnit.MONTHS.between(start, today) + 1).coerceIn(0, months.toLong()).toInt()
         invested = each * paid
-        schedule = if (start == null || months <= 0 || each <= 0) emptyList() else {
+        schedule = own(if (start == null || months <= 0 || each <= 0) emptyList() else {
           val atEnd = InvestmentMath.rdMaturity(each, t.int("rate_bps"), months)
           listOf(Payout(start.plusMonths(months.toLong()), atEnd - each * months, each * months))
-        }
+        })
         value = schedule.sumOf { it.interestPaise + it.principalPaise }
       }
       Kind.BOND -> {
         val face = t.long("face_value"); val units = t.int("units"); val perYear = t.int("coupon_per_year", 12)
         val first = t.date("first_coupon_date"); val end = t.date("maturity_date")
         invested = t.long("purchase_price").takeIf { it > 0 } ?: (face * units)
-        schedule = if (first == null || end == null || face <= 0 || units <= 0 || perYear !in listOf(1, 2, 4, 12)) emptyList()
-          else InvestmentMath.bondPayouts(face, units, t.int("coupon_bps"), perYear, first, end)
+        schedule = own(if (first == null || end == null || face <= 0 || units <= 0 || perYear !in listOf(1, 2, 4, 12)) emptyList()
+          else InvestmentMath.bondPayouts(face, units, t.int("coupon_bps"), perYear, first, end))
         value = schedule.sumOf { it.interestPaise + it.principalPaise }
       }
       Kind.MF -> {

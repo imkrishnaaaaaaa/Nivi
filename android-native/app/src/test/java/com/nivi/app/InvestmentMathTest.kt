@@ -40,6 +40,13 @@ class InvestmentMathTest {
     assertThat(rows.last().principalPaise).isEqualTo(1_000_000)
   }
 
+  @Test fun monthEndCouponNextToMaturityIsOnePayout() {
+    // 30 Jun plus 9 months is 30 Mar, one day before a 31 Mar maturity. That is the last coupon, not an extra one.
+    val rows = InvestmentMath.bondPayouts(1_000_000, 10, 1200, 4, LocalDate.of(2026, 6, 30), LocalDate.of(2027, 3, 31))
+    assertThat(rows.map { it.date.toString() }).containsExactly("2026-06-30", "2026-09-30", "2026-12-30", "2027-03-31").inOrder()
+    assertThat(rows.last().principalPaise).isEqualTo(10_000_000)
+  }
+
   @Test fun rdGrowsAboveDeposits() {
     val v = InvestmentMath.rdMaturity(500_000, 700, 12)
     assertThat(v).isGreaterThan(6_000_000)

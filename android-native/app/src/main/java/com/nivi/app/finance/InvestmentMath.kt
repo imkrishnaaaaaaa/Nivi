@@ -61,6 +61,8 @@ object InvestmentMath {
     val each = paise(face * rate(couponBps) / BigDecimal(perYear))
     val step = 12L / perYear
     val dates = generateSequence(0L) { it + 1 }.map { firstCoupon.plusMonths(step * it) }.takeWhile { !it.isAfter(maturity) }.toMutableList()
+    // A month-end start drifts (30 Jun + 9 months is 30 Mar). A coupon a few days before maturity is the last one, moved to maturity.
+    if (dates.lastOrNull()?.let { java.time.temporal.ChronoUnit.DAYS.between(it, maturity) in 1..7 } == true) dates[dates.lastIndex] = maturity
     if (dates.lastOrNull() != maturity) dates += maturity
     return dates.mapIndexed { i, d -> Payout(d, each, if (i == dates.lastIndex) paise(face) else 0) }
   }

@@ -156,6 +156,13 @@ class MainActivity : FragmentActivity() {
   }
 
   private fun handle(intent: Intent?) {
+    // Opening from Recent apps replays the first tap's intent, so only a fresh tap opens the bell.
+    val fromRecents = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+    if (!fromRecents && intent?.getBooleanExtra(com.nivi.app.work.Notifier.OPEN_INBOX, false) == true) {
+      // Used once, so a later rotation or return to the app does not open the bell again.
+      intent.removeExtra(com.nivi.app.work.Notifier.OPEN_INBOX)
+      com.nivi.app.ui.shell.openInbox.value = true
+    }
     val data = intent?.data
     if (data != null && data.toString().startsWith(container.supabase.redirect)) {
       val code = data.getQueryParameter("code")

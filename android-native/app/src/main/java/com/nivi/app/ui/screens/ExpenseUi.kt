@@ -63,10 +63,13 @@ import java.math.BigDecimal
 fun ExpenseRow(e: ExpenseEntity, data: BookData, onClick: () -> Unit, showDate: Boolean = true, modifier: Modifier = Modifier, tone: androidx.compose.ui.graphics.Color = nivi.bg) {
   val c = nivi
   val toast = com.nivi.app.ui.components.LocalToast.current ?: return ExpenseRowBody(e, data, onClick, showDate, modifier.background(tone))
+  // Everything below belongs to this one expense. A plain list moves the next row into a deleted row's slot,
+  // and a swipe box left from the deleted row crashes on its first drag.
+  androidx.compose.runtime.key(e.id) {
   // Plain remember, not saved state. A list hands saved state back when the same row returns, so after
   // Undo the row would still read "swiped away" and delete itself again.
   val threshold = androidx.compose.material3.SwipeToDismissBoxDefaults.positionalThreshold
-  val state = remember(e.id) { androidx.compose.material3.SwipeToDismissBoxState(androidx.compose.material3.SwipeToDismissBoxValue.Settled, threshold) }
+  val state = remember { androidx.compose.material3.SwipeToDismissBoxState(androidx.compose.material3.SwipeToDismissBoxValue.Settled, threshold) }
   val gone = remember { androidx.compose.animation.core.Animatable(0f) }
   LaunchedEffect(state.currentValue) {
     if (state.currentValue == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) {
@@ -89,6 +92,7 @@ fun ExpenseRow(e: ExpenseEntity, data: BookData, onClick: () -> Unit, showDate: 
       }
     },
   ) { ExpenseRowBody(e, data, onClick, showDate, Modifier.background(tone)) }
+  }
 }
 
 /** Shrinks the height to nothing as [g] goes from 0 to 1, fading and lifting the row, so the rows below close the gap smoothly. */
