@@ -20,7 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -101,7 +101,7 @@ object AppLock {
 @Composable
 fun LockScreen() {
   val c = nivi
-  val activity = LocalContext.current as FragmentActivity
+  val activity = LocalActivity.current as FragmentActivity
   // Back leaves the app instead of reaching the screens under the cover.
   androidx.activity.compose.BackHandler { activity.moveTaskToBack(true) }
   Column(

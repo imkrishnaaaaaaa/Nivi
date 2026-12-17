@@ -202,7 +202,7 @@ fun SettingsScreen(session: Session, data: BookData, theme: ThemeMode, onTheme: 
     }
 
     FieldLabel("Security")
-    val activity = context as androidx.fragment.app.FragmentActivity
+    val activity = androidx.activity.compose.LocalActivity.current as androidx.fragment.app.FragmentActivity
     val lockAvailable = remember { com.nivi.app.ui.shell.AppLock.available(context) }
     var lockOn by remember { mutableStateOf(lockAvailable && com.nivi.app.ui.shell.AppLock.enabled(context)) }
     RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth(), padding = PaddingValues(horizontal = Space.lg, vertical = Space.xs)) {
