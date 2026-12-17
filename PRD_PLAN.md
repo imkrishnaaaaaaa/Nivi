@@ -17,7 +17,7 @@ Reference docs that stay separate are listed in Part 12.
 
 How the number works. Every feature below has a size: small 1, medium 2, large 3. Done counts its full size, partly counts half, not started counts 0. Progress is the counted points divided by all points. Update a row and the bar each time a feature lands. Non-goals (Part 2) are not counted.
 
-Today: done 29 points, partly 22 points counted as 11, not started 19 points. (29 + 11) / 70 = 57.1%, shown as 57%. The web app row was dropped on 2026-12-04, when the web app was retired. On 2026-12-17 release signing moved to done, and the app lock and update check rows were added. On 2026-12-18 the UI revamp reached 76% (13.29), and bank notification capture moved to partly (13.30). The same day the review queue for drafts moved to done (13.31). It sits inside the "Smoothness and premium animations" row, which stays partly done until the revamp is finished, so the app bar did not move.
+Today: done 29 points, partly 22 points counted as 11, not started 19 points. (29 + 11) / 70 = 57.1%, shown as 57%. The web app row was dropped on 2026-12-04, when the web app was retired. On 2026-12-17 release signing moved to done, and the app lock and update check rows were added. On 2026-12-18 the UI revamp reached 82% (13.29, 13.32), and bank notification capture moved to partly (13.30). The same day the review queue for drafts moved to done (13.31). It sits inside the "Smoothness and premium animations" row, which stays partly done until the revamp is finished, so the app bar did not move.
 
 | Area | Feature | Size | Status |
 |---|---|---|---|
@@ -1193,7 +1193,7 @@ The owner wants to share their expense book with one person (for example a partn
 ### 13.18 Later polish (owner direction 2026-11-25)
 
 Done since 13.16:
-- Add tab in three parts: the amount stays fixed on top, only the options scroll, the keypad stays at the bottom. Date and time is a small floating pill over the options.
+- Add tab in three parts: the amount stays fixed on top, only the options scroll, the keypad stays at the bottom. Date and time is a small pill on the right of the first label (Category, Source or From), so it never covers an option.
 - Credit score: a larger chart with score lines and dates, plus a history list. Tap a reading to edit its score, bureau, date or note, or delete it with Undo.
 
 Planned, start after the logo and other polish are done:
@@ -1720,5 +1720,7 @@ These close items from docs/android-review.md. That file belongs to another revi
 - R12 budgets keep paise: the budget sheet shows and saves paise. A ₹40,000.555 typed becomes ₹40,000.55, saved as 4000055 paise, and shows the same on reopening. Tests: MoneyInputTest.budgetLimitKeepsPaise.
 - Autopay amount: uses the same 7 rupee digit and 2 paise digit rule as the keypad. Typing "1.999" keeps "1.99". Tests: MoneyInputTest.typedAmountsFollowTheKeypadRule.
 - R14 sign-in and rotation: the Google code exchange runs on the app's scope, and the busy and error state lives outside the screen. Turning the phone mid sign-in no longer cancels it. Not tested, because demo mode has no real Google sign-in.
+
+- Add screen sizes: the keypad was taking a quarter of the screen and "Paid from" was hidden under a scroll. Keys are now 48 dp (the smallest safe touch size) with 6 dp gaps, the amount area 72 dp and category tiles 68 dp. Category, Subcategory and Paid from now show without scrolling on a 1080 by 2400 screen. Checked on the emulator for Expense, Income, Move and a 9 digit amount.
 
 UI revamp items 2.10, 2.13, 6.4 and 6.5 are done, see docs/UI_REVAMP.md. 6.1 dark mode pass is not started.
