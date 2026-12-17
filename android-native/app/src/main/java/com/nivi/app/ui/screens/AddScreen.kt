@@ -277,7 +277,8 @@ fun DuplicateDialog(e: ExpenseEntity, score: Int, data: BookData, onSave: () -> 
 private fun Keypad(onKey: (String) -> Unit) {
   val c = nivi
   val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf(".", "0", "back"))
-  Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+  // A gap on top, so the fields scrolling above do not touch the first row of keys.
+  Column(Modifier.padding(horizontal = Space.lg).padding(top = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
     rows.forEach { row ->
       Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
         row.forEach { k ->
