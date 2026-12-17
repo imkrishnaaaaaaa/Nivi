@@ -1596,3 +1596,22 @@ Home      Money      ( + )      Khata      Ask AI
 **Known gaps:**
 - Deleting an account asks first and has no Undo. Its expenses and moves stay, without the account.
 - The Undo toast shows for 5 seconds.
+
+### 13.28 CI fix and automatic releases (2026-12-17)
+
+**Owner request (2026-12-17).** Fix CI if it fails. Every push to main should make a new release by itself, with no manual step and no gh setup. Users are told the app is out of date and update from the release page.
+
+**Owner decision (2026-12-17).** Release on every push to main, not only on chosen pushes. The cost was named and accepted: each release gives users one "Update available" notice.
+
+**Built:**
+- CI had failed since `4a76fb2` at the lint step: the lock screen cast `LocalContext` to an activity. It and the same cast in Settings now use `LocalActivity`.
+- The release job runs on every push to main after the build job passes, and on a manual run. It takes the newest `vX.Y.Z` tag, adds one to the last part (99 rolls over to the middle part), builds the signed APK with that version, then creates the tag and the release with the APK and made-up notes. The publishing release does not start the workflow again.
+- Without the signing secret the release job fails and publishes nothing, because phones refuse unsigned APKs.
+- The "release published" trigger is gone. Releases made by hand on the website no longer build anything.
+
+**Verified on 2026-12-17:** lint, 144 unit tests, both grep checks and a release build with R8 pass locally. The version bump script gave the right next tag for no tags, v1.0.1, v1.0.10 next to v1.0.9 and junk tags, v1.0.99 and v1.99.99. The release build ran on the emulator: add, swipe delete then Undo, and the data stayed after a restart.
+
+**Not verified:**
+- The new release job on GitHub itself. It first runs on the next push.
+- Edit in the release build: the emulator's System UI and keyboard froze, with no Nivi code in the stuck thread.
+- The release build against the real server.

@@ -48,7 +48,7 @@ Upgrade order if ever needed: Kotlin and Compose first, then KSP, then AGP. Keep
 - `android-native/local.properties` with `sdk.dir` (Android Studio writes it).
 - The Supabase URL and anon key are build config fields in `app/build.gradle.kts`. The anon key is public by design (row level security protects data). No other secret is needed for debug builds.
 - Release signing needs 4 secrets in CI. The owner set them before v1.0.0, which was published signed.
-- Release versions come from the tag: CI sets `NIVI_VERSION` from the release tag. To try a version locally: `NIVI_VERSION=v0.9.0 ./gradlew :app:assembleDebug`.
+- Every push to main that passes CI becomes a release. CI picks the next tag (newest `vX.Y.Z` with the last part plus one) and sets `NIVI_VERSION` from it. To try a version locally: `NIVI_VERSION=v0.9.0 ./gradlew :app:assembleDebug`. PRD 13.28.
 
 ## Setting up a Linux PC (x86_64, Ubuntu or Debian)
 

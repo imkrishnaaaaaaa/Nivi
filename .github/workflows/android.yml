@@ -6,8 +6,6 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
-  release:
-    types: [published]
 
 jobs:
   build:
@@ -91,11 +89,16 @@ jobs:
           ./gradlew assembleRelease --no-daemon
           ls -l app/build/outputs/apk/release/*.apk | awk '{printf "Release APK: %.1f MB\n", $5/1048576}'
 
+  # Every push to main that passes the build job becomes a new release, and the app's update check finds it.
   release:
     name: Release APK
     needs: build
-    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    # Two quick pushes must not both pick the same next version.
+    concurrency:
+      group: release
+      cancel-in-progress: false
     timeout-minutes: 30
     permissions:
       contents: write
@@ -103,6 +106,21 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Next version is the newest v1.2.3 tag with the last part plus one. Each part stays 0 to 99,
+      # because the build turns the version into a number and rejects bigger parts.
+      - name: Pick the next version
+        run: |
+          last=$(git tag -l 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
+          IFS=. read -r major minor patch <<< "${last:-v1.0.0}"
+          major=${major#v}
+          patch=$((patch + 1))
+          if [ "$patch" -gt 99 ]; then patch=0; minor=$((minor + 1)); fi
+          if [ "$minor" -gt 99 ]; then minor=0; major=$((major + 1)); fi
+          echo "TAG=v$major.$minor.$patch" >> "$GITHUB_ENV"
+          echo "Last release ${last:-none}, next v$major.$minor.$patch"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -123,22 +141,21 @@ jobs:
         run: chmod +x ./android-native/gradlew
 
       # Needs 4 repository secrets: KEYSTORE_BASE64, NIVI_KEYSTORE_PASSWORD, NIVI_KEY_ALIAS, NIVI_KEY_PASSWORD.
-      # Without them this step does nothing and the APK is built unsigned.
+      # Phones refuse to install an unsigned APK, so without the key no release is published.
       - name: Write release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/nivi-release.keystore"
-            echo "NIVI_KEYSTORE_FILE=$RUNNER_TEMP/nivi-release.keystore" >> "$GITHUB_ENV"
-          else
-            echo "No KEYSTORE_BASE64 secret. The release APK will be unsigned."
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "No KEYSTORE_BASE64 secret, so no release. Add the 4 signing secrets in the repo settings."; exit 1
           fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/nivi-release.keystore"
+          echo "NIVI_KEYSTORE_FILE=$RUNNER_TEMP/nivi-release.keystore" >> "$GITHUB_ENV"
 
       - name: Build Release APK
         env:
-          # The app's version comes from the release tag. A manual run has no tag and builds 1.0.0.
-          NIVI_VERSION: ${{ github.event.release.tag_name }}
+          # The app's version comes from the tag picked above.
+          NIVI_VERSION: ${{ env.TAG }}
           NIVI_KEYSTORE_PASSWORD: ${{ secrets.NIVI_KEYSTORE_PASSWORD }}
           NIVI_KEY_ALIAS: ${{ secrets.NIVI_KEY_ALIAS }}
           NIVI_KEY_PASSWORD: ${{ secrets.NIVI_KEY_PASSWORD }}
@@ -148,20 +165,21 @@ jobs:
           ls -l app/build/outputs/apk/release/
 
       # The download should carry the app name and version, like Nivi-v1.0.1.apk.
-      # An unsigned build keeps its -unsigned tail, so the file name still shows it.
       - name: Name the APK after the app
-        env:
-          TAG: ${{ github.event.release.tag_name || github.ref_name }}
         run: |
           cd android-native/app/build/outputs/apk/release
           f=$(ls app-release*.apk)
           mv "$f" "Nivi-${TAG}${f#app-release}"
           ls -l
 
-      - name: Upload Release APK to GitHub Release
-        uses: softprops/action-gh-release@v1
-        if: github.event_name == 'release'
+      # Creates the tag on this commit and the release with the APK. A release made with this
+      # token does not start the workflow again, so there is no loop.
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.TAG }}
+          name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
           files: android-native/app/build/outputs/apk/release/Nivi-*.apk
           generate_release_notes: true
         env:
