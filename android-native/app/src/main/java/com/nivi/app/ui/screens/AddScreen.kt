@@ -184,7 +184,7 @@ fun AddScreen(data: BookData, toast: ToastState, contentPadding: PaddingValues, 
       }, Modifier.padding(horizontal = Space.lg))
       // After a save the amount gives way to a check for a moment, so the save is felt even with the toast out of view.
       AnimatedContent(
-        savedTick > 0 && showCheck, label = "amount", modifier = Modifier.fillMaxWidth().height(88.dp),
+        savedTick > 0 && showCheck, label = "amount", modifier = Modifier.fillMaxWidth().height(72.dp),
         transitionSpec = { (scaleIn(Motion.bounce(), 0.4f) + fadeIn(tween(Motion.PRESS))) togetherWith fadeOut(tween(Motion.PRESS)) },
       ) { check ->
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -196,7 +196,7 @@ fun AddScreen(data: BookData, toast: ToastState, contentPadding: PaddingValues, 
     Box(Modifier.weight(1f)) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
       if (moving) {
-        FieldLabel("From", required = true)
+        LabelWithTime("From", whenMs) { whenMs = it }
         ChipRail(data.accounts.map<AccountEntity, AccountEntity?> { it } + null, { it != null && it.id == acct }, { it?.name ?: "+ Add account" }, {
           if (it == null) onAddAccount() else acct = it.id
         })
@@ -205,7 +205,7 @@ fun AddScreen(data: BookData, toast: ToastState, contentPadding: PaddingValues, 
         Text("Like cash from the ATM, or paying your card bill. It never counts as spending or income.",
           style = NiviType.caption, color = c.text3, modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.sm))
       } else {
-      FieldLabel(if (income) "Source" else "Category", required = true)
+      LabelWithTime(if (income) "Source" else "Category", whenMs) { whenMs = it }
       if (income && cats.isEmpty()) {
         // Created only on this tap, so the owner sees what gets added.
         ChipRail(listOf("Add the usual income sources"), { false }, { if (addingSources) "Adding…" else it }, {
@@ -231,16 +231,13 @@ fun AddScreen(data: BookData, toast: ToastState, contentPadding: PaddingValues, 
         BasicTextField(note, { note = it }, textStyle = NiviType.body.copy(color = c.text1), cursorBrush = SolidColor(c.brand), modifier = Modifier.fillMaxWidth(),
           decorationBox = { field -> Box { if (note.isEmpty()) Text("Add a note. #word also adds a tag", style = NiviType.body, color = c.text3); field() } })
       }
-      // Room under the floating time pill, so the note can scroll clear of it.
-      Spacer(Modifier.height(Space.xxxl))
     }
-    WhenPicker(whenMs, { whenMs = it }, Modifier.align(Alignment.BottomEnd).padding(Space.lg), floating = true)
     }
     Keypad { amount = typeKey(amount, it) }
     PrimaryButton(
       blocker ?: if (moving) "Move ${money(paise)}" else "Save ${if (income) "+" else ""}${money(paise)}",
       enabled = blocker == null && !saving, loading = saving,
-      modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.md),
+      modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.sm),
       onClick = {
         if (saving) return@PrimaryButton
         if (moving) { save(); return@PrimaryButton }
@@ -255,6 +252,15 @@ fun AddScreen(data: BookData, toast: ToastState, contentPadding: PaddingValues, 
     )
   }
   copy?.let { (e, score) -> DuplicateDialog(e, score, data, onSave = { save() }, onCancel = { copy = null }) }
+}
+
+/** The first label of the options, with the time pill on its right, so the pill never covers an option. */
+@Composable
+private fun LabelWithTime(text: String, whenMs: Long?, onPick: (Long?) -> Unit) {
+  Row(verticalAlignment = Alignment.Bottom) {
+    FieldLabel(text, required = true, modifier = Modifier.weight(1f))
+    WhenPicker(whenMs, onPick, Modifier.padding(end = Space.lg, top = Space.sm), floating = true)
+  }
 }
 
 /** Shown when a new expense looks like one already saved. The user decides, the app never blocks. */
@@ -284,12 +290,13 @@ private fun Keypad(onKey: (String) -> Unit) {
   val c = nivi
   val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf(".", "0", "back"))
   // A gap on top, so the fields scrolling above do not touch the first row of keys.
-  Column(Modifier.padding(horizontal = Space.lg).padding(top = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+  // Keys are 48 dp, the smallest safe touch size, so the options above get as much room as possible.
+  Column(Modifier.padding(horizontal = Space.lg).padding(top = Space.sm), verticalArrangement = Arrangement.spacedBy(6.dp)) {
     rows.forEach { row ->
       Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
         row.forEach { k ->
           Box(
-            Modifier.weight(1f).height(52.dp).pressable({ onKey(k) }, haptic = true)
+            Modifier.weight(1f).height(48.dp).pressable({ onKey(k) }, haptic = true)
               .clip(CircleShape).background(c.surface),
             contentAlignment = Alignment.Center,
           ) {

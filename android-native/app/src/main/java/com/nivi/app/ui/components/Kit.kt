@@ -232,7 +232,7 @@ fun <T> TileRail(items: List<T>, selected: (T) -> Boolean, label: (T) -> String,
       val fg by androidx.compose.animation.animateColorAsState(if (on) c.onBrand else c.text1, tween(Motion.SMALL, easing = Motion.EaseOut), label = "tileText")
       Column(
         // Square at normal text size. Large text widens it, so names stay readable.
-        Modifier.widthIn(min = 76.dp, max = 128.dp).height(76.dp).pressable({ onPick(item) }, haptic = true).semantics { this.selected = on }
+        Modifier.widthIn(min = 68.dp, max = 128.dp).height(68.dp).pressable({ onPick(item) }, haptic = true).semantics { this.selected = on }
           .clip(RoundedCornerShape(Radius.control)).background(bg).padding(Space.xs),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
       ) {
