@@ -1608,6 +1608,7 @@ Home      Money      ( + )      Khata      Ask AI
 - The release job runs on every push to main after the build job passes, and on a manual run. It takes the newest `vX.Y.Z` tag, adds one to the last part (99 rolls over to the middle part), builds the signed APK with that version, then creates the tag and the release with the APK and made-up notes. The publishing release does not start the workflow again.
 - Without the signing secret the release job fails and publishes nothing, because phones refuse unsigned APKs.
 - The "release published" trigger is gone. Releases made by hand on the website no longer build anything.
+- Server key: Supabase turned off the old JWT anon key on 2026-12-07, so every app call got "401 Legacy API keys are disabled" (sign-in and sync, in every build including v1.0.2). The app now ships the publishable key. Probes with it on 2026-12-17: tables and columns from migrations 001 to 004 exist, `banks` (006) does not. The app does not read `banks` yet (its bank list is built in), and logos fall back to letter badges, so 005 and 006 can wait. Google sign-in is on in Supabase auth.
 
 **Verified on 2026-12-17:** lint, 144 unit tests, both grep checks and a release build with R8 pass locally. The version bump script gave the right next tag for no tags, v1.0.1, v1.0.10 next to v1.0.9 and junk tags, v1.0.99 and v1.99.99. The release build ran on the emulator: add, swipe delete then Undo, and the data stayed after a restart.
 

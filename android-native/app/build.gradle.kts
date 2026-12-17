@@ -26,7 +26,8 @@ android {
     buildConfigField("String", "SUPABASE_URL", "\"https://isqvbtclykhixguxtlkd.supabase.co\"")
     // Public ID of the Google "Web" OAuth client that Supabase's Google sign-in uses. It shows in every Google sign-in link.
     buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"336999699956-792d213n7k1mrso876do6v8tf50g0agn.apps.googleusercontent.com\"")
-    buildConfigField("String", "SUPABASE_ANON_KEY", "\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlzcXZidGNseWtoaXhndXh0bGtkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc0NzAxODQsImV4cCI6MjEwMzA0NjE4NH0.qxAoDs4k9V3n7o-4kRHyT3GJbA7yYQ2bbeju3kmMnlM\"")
+    // Publishable key: public by design, row level security guards the data. Supabase turned off the old JWT anon keys.
+    buildConfigField("String", "SUPABASE_ANON_KEY", "\"sb_publishable_7wsmZoS5SO-jmdcB2jB9RQ_lLIenSNY\"")
   }
 
   // Release signing reads the keystore from environment variables, so no secret is ever in git.

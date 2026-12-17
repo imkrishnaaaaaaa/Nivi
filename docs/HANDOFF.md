@@ -46,7 +46,7 @@ Upgrade order if ever needed: Kotlin and Compose first, then KSP, then AGP. Keep
 
 - Android SDK at `~/Library/Android/sdk` with platform 36, build tools, platform-tools (`adb`), emulator and an arm64 system image.
 - `android-native/local.properties` with `sdk.dir` (Android Studio writes it).
-- The Supabase URL and anon key are build config fields in `app/build.gradle.kts`. The anon key is public by design (row level security protects data). No other secret is needed for debug builds.
+- The Supabase URL and publishable key (`sb_publishable_...`, kept in the field `SUPABASE_ANON_KEY`) are build config fields in `app/build.gradle.kts`. The key is public by design (row level security protects data). Supabase turned off the old JWT anon and service_role keys on 2026-12-07, so builds before PRD 13.28 cannot reach the server. No other secret is needed for debug builds.
 - Release signing needs 4 secrets in CI. The owner set them before v1.0.0, which was published signed.
 - Every push to main that passes CI becomes a release. CI picks the next tag (newest `vX.Y.Z` with the last part plus one) and sets `NIVI_VERSION` from it. To try a version locally: `NIVI_VERSION=v0.9.0 ./gradlew :app:assembleDebug`. PRD 13.28.
 
