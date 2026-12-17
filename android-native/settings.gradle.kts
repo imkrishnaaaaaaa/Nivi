@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Nivi"
 include(":app")
+include(":capture")

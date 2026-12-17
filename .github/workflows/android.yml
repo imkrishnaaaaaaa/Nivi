@@ -88,6 +88,7 @@ jobs:
           cd android-native
           ./gradlew assembleRelease --no-daemon
           ls -l app/build/outputs/apk/release/*.apk | awk '{printf "Release APK: %.1f MB\n", $5/1048576}'
+          ls -l capture/build/outputs/apk/release/*.apk | awk '{printf "Capture helper APK: %.1f MB\n", $5/1048576}'
 
   # Every push to main that passes the build job becomes a new release, and the app's update check finds it.
   release:
@@ -161,8 +162,9 @@ jobs:
           NIVI_KEY_PASSWORD: ${{ secrets.NIVI_KEY_PASSWORD }}
         run: |
           cd android-native
+          # Builds Nivi and the capture helper with the same key. Nivi reads the helper only when both signatures match.
           ./gradlew assembleRelease --no-daemon --stacktrace
-          ls -l app/build/outputs/apk/release/
+          ls -l app/build/outputs/apk/release/ capture/build/outputs/apk/release/
 
       # The download should carry the app name and version, like Nivi-v1.0.1.apk.
       - name: Name the APK after the app
@@ -170,6 +172,13 @@ jobs:
           cd android-native/app/build/outputs/apk/release
           f=$(ls app-release*.apk)
           mv "$f" "Nivi-${TAG}${f#app-release}"
+          ls -l
+          # The helper keeps its own version (versionName in capture/build.gradle.kts), raised only when it changes,
+          # so people reinstall it only then.
+          cd ../../../../../capture/build/outputs/apk/release
+          v=$(grep -m1 'versionName = ' ../../../../build.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
+          f=$(ls capture-release*.apk)
+          mv "$f" "Nivi-Capture-v${v}${f#capture-release}"
           ls -l
 
       # Creates the tag on this commit and the release with the APK. A release made with this
@@ -180,7 +189,9 @@ jobs:
           tag_name: ${{ env.TAG }}
           name: ${{ env.TAG }}
           target_commitish: ${{ github.sha }}
-          files: android-native/app/build/outputs/apk/release/Nivi-*.apk
+          files: |
+            android-native/app/build/outputs/apk/release/Nivi-*.apk
+            android-native/capture/build/outputs/apk/release/Nivi-Capture-*.apk
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -189,7 +200,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-apk
-          path: android-native/app/build/outputs/apk/release/Nivi-*.apk
+          path: |
+            android-native/app/build/outputs/apk/release/Nivi-*.apk
+            android-native/capture/build/outputs/apk/release/Nivi-Capture-*.apk
           retention-days: 90
 
   test-on-device:

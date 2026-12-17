@@ -71,6 +71,8 @@ object NiviType {
   val amount = TextStyle(fontFamily = Display, fontWeight = FontWeight(800), fontSize = 28.sp, lineHeight = 34.sp, fontFeatureSettings = TNUM, letterSpacing = (-0.3).sp)
   /** Page titles at the top of each tab, big and bold like Apple's large titles. */
   val headline = TextStyle(fontFamily = Display, fontWeight = FontWeight(800), fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.4).sp)
+  /** Titles of bottom sheets and big panels. Page titles use headline, small popups use title. */
+  val sheetTitle = TextStyle(fontFamily = Display, fontWeight = FontWeight(800), fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.2).sp)
   val title = TextStyle(fontFamily = Display, fontWeight = FontWeight(800), fontSize = 18.sp, lineHeight = 24.sp)
   val body = TextStyle(fontFamily = Body, fontWeight = FontWeight(500), fontSize = 15.sp, lineHeight = 21.sp)
   val bodyStrong = body.copy(fontWeight = FontWeight(700))
@@ -150,3 +152,12 @@ fun NiviTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Uni
 }
 
 val nivi: NiviColors @Composable get() = LocalNivi.current
+
+/** One line that shrinks to fit instead of wrapping, for amounts in narrow columns at large text sizes. */
+@androidx.compose.runtime.Composable
+fun FitText(text: String, style: androidx.compose.ui.text.TextStyle, color: androidx.compose.ui.graphics.Color, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {
+  // The style's size is the ceiling, so normal text sizes look exactly like a plain Text. The floor is low
+  // because the phone's text size setting scales it too: at 2x, 9 sp shows about as big as 18 sp.
+  androidx.compose.foundation.text.BasicText(text, modifier, style.copy(color = color), maxLines = 1,
+    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = style.fontSize))
+}

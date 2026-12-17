@@ -27,13 +27,19 @@ import com.nivi.app.data.local.entity.*
     SettingEntity::class,
     com.nivi.app.data.local.entity.HoldingEntity::class,
     com.nivi.app.data.local.entity.HoldingTxnEntity::class,
+    MerchantRuleEntity::class,
+    CaptureSourceEntity::class,
   ],
-  version = 6,
+  version = 7,
   exportSchema = true,
-  autoMigrations = [androidx.room.AutoMigration(from = 2, to = 3), androidx.room.AutoMigration(from = 3, to = 4), androidx.room.AutoMigration(from = 4, to = 5), androidx.room.AutoMigration(from = 5, to = 6)],
+  autoMigrations = [androidx.room.AutoMigration(from = 2, to = 3), androidx.room.AutoMigration(from = 3, to = 4), androidx.room.AutoMigration(from = 4, to = 5), androidx.room.AutoMigration(from = 5, to = 6), androidx.room.AutoMigration(from = 6, to = 7, spec = AppDatabase.To7::class)],
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
+  // The server calls it channel, so the phone does too. Renamed in place, so captured rows are kept.
+  @androidx.room.RenameColumn(tableName = "capture_events", fromColumnName = "source", toColumnName = "channel")
+  class To7 : androidx.room.migration.AutoMigrationSpec
+
 
   abstract fun bookDao(): BookDao
   abstract fun accountDao(): AccountDao
@@ -46,6 +52,7 @@ abstract class AppDatabase : RoomDatabase() {
   abstract fun ingestKeyDao(): IngestKeyDao
   abstract fun notificationDao(): NotificationDao
   abstract fun captureEventDao(): CaptureEventDao
+  abstract fun captureRuleDao(): CaptureRuleDao
   abstract fun outboxDao(): OutboxDao
   abstract fun mirrorDao(): com.nivi.app.data.local.dao.MirrorDao
   abstract fun localDao(): com.nivi.app.data.local.dao.LocalDao

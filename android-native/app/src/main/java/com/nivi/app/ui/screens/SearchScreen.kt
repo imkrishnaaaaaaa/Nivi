@@ -132,22 +132,24 @@ fun SearchScreen(data: BookData, onOpen: (ExpenseEntity) -> Unit, onBack: () -> 
       BackBar("Search", onBack)
       Row(Modifier.padding(horizontal = Space.lg), verticalAlignment = Alignment.CenterVertically) {
         Row(
-          Modifier.weight(1f).clip(RoundedCornerShape(Radius.control)).background(c.surface).padding(horizontal = Space.lg, vertical = 14.dp),
+          // A pill, so it pairs with the round filter button beside it.
+          Modifier.weight(1f).clip(RoundedCornerShape(percent = 50)).background(c.surface).padding(horizontal = Space.lg, vertical = 14.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Icon(Lucide.Search, contentDescription = null, tint = c.text2, modifier = Modifier.size(20.dp))
           Box(Modifier.weight(1f).padding(start = Space.md)) {
-            if (q.isEmpty()) Text("Notes, places, tags, accounts", style = NiviType.body, color = c.text3)
+            // The hint sits inside the field, so a screen reader reads it as the empty field's name.
             BasicTextField(q, { q = it }, singleLine = true, textStyle = NiviType.body.copy(color = c.text1),
-              cursorBrush = SolidColor(c.brand), modifier = Modifier.fillMaxWidth().focusRequester(focus))
+              cursorBrush = SolidColor(c.brand), modifier = Modifier.fillMaxWidth().focusRequester(focus),
+              decorationBox = { field -> Box { if (q.isEmpty()) Text("Notes, places, tags, accounts", style = NiviType.body, color = c.text3); field() } })
           }
         }
-        // Filter button with a count of the filters that are on.
-        Box(Modifier.padding(start = Space.sm).size(52.dp).pressable({ showFilters = true }).clip(RoundedCornerShape(Radius.control))
-          .background(if (filters.active > 0) c.brandTint else c.surface), contentAlignment = Alignment.Center) {
-          Icon(Lucide.SlidersHorizontal, contentDescription = "Filters", tint = if (filters.active > 0) c.brand else c.text1)
-          if (filters.active > 0) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp).clip(CircleShape).background(c.brand), contentAlignment = Alignment.Center) {
-            Text(filters.active.toString(), style = NiviType.micro, color = c.onBrand)
+        // A round ink button at the end of the field, with a count of the filters that are on.
+        Box(Modifier.padding(start = Space.sm).size(52.dp).pressable({ showFilters = true }).clip(CircleShape).background(c.brand),
+          contentAlignment = Alignment.Center) {
+          Icon(Lucide.SlidersHorizontal, contentDescription = if (filters.active > 0) "Filters, ${filters.active} on" else "Filters", tint = c.onBrand)
+          if (filters.active > 0) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp).clip(CircleShape).background(c.bg), contentAlignment = Alignment.Center) {
+            Text(filters.active.toString(), style = NiviType.micro, color = c.text1)
           }
         }
       }
@@ -158,7 +160,7 @@ fun SearchScreen(data: BookData, onOpen: (ExpenseEntity) -> Unit, onBack: () -> 
           modifier = Modifier.pressable({ filters = SearchFilters() }).padding(Space.sm))
       }
       com.nivi.app.ui.components.RCard(Modifier.padding(Space.lg).fillMaxWidth()) {
-        Row {
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
           Stat("Total", money(total), Modifier.weight(1f))
           Stat("Entries", results.size.toString(), Modifier.weight(1f))
           Stat("Average", money(if (results.isEmpty()) 0 else total / results.size), Modifier.weight(1f))
@@ -211,7 +213,7 @@ private fun FilterDialog(start: SearchFilters, data: BookData, today: LocalDate,
   Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
     Column(Modifier.padding(Space.lg).fillMaxWidth().heightIn(max = 640.dp).clip(RoundedCornerShape(Radius.sheet)).background(c.surface)) {
       Row(Modifier.padding(start = Space.xl, end = Space.sm, top = Space.lg), verticalAlignment = Alignment.CenterVertically) {
-        Text("Filters", style = NiviType.title, color = c.text1, modifier = Modifier.weight(1f))
+        Text("Filters", style = NiviType.sheetTitle, color = c.text1, modifier = Modifier.weight(1f))
         Text("Reset", style = NiviType.bodyStrong, color = c.brand, modifier = Modifier.pressable({ f = SearchFilters(); min = ""; max = "" }).padding(Space.md))
       }
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = Space.xl)) {
@@ -277,6 +279,6 @@ private fun MultiPick(title: String, options: List<Pair<UUID, String>>, picked: 
 private fun Stat(label: String, value: String, modifier: Modifier) {
   Column(modifier) {
     Text(label, style = NiviType.caption, color = nivi.text2)
-    Text(value, style = NiviType.title, color = nivi.text1)
+    com.nivi.app.ui.theme.FitText(value, NiviType.title, nivi.text1)
   }
 }

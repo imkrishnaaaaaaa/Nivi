@@ -31,8 +31,6 @@ import kotlinx.coroutines.launch
 // A FragmentActivity because the phone's unlock sheet is built on fragments.
 class MainActivity : FragmentActivity() {
   private val container get() = NiviApplication.instance.container
-  private var busy by mutableStateOf(false)
-  private var error by mutableStateOf<String?>(null)
   private var theme by mutableStateOf(ThemeMode.SYSTEM)
 
   // Asks for the phone's fastest refresh rate (90 or 120 Hz) at the same resolution, so scrolling and
@@ -108,22 +106,33 @@ class MainActivity : FragmentActivity() {
     val (raw, hashed) = container.supabase.newNonce()
     val option = com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption.Builder(clientId).setNonce(hashed).build()
     busy = true
-    try {
+    // The account sheet belongs to this screen, so it runs here. The server step after it does not.
+    val token = try {
       val cred = androidx.credentials.CredentialManager.create(this)
         .getCredential(this, androidx.credentials.GetCredentialRequest.Builder().addCredentialOption(option).build()).credential
       val google = com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
       if (cred !is androidx.credentials.CustomCredential || cred.type != google.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) return browserSignIn()
-      container.finance.signInWithGoogleToken(google.createFrom(cred.data).idToken, raw)
+      google.createFrom(cred.data).idToken
     } catch (e: androidx.credentials.exceptions.GetCredentialCancellationException) {
       // Closed the sheet on purpose. Nothing to say.
+      busy = false; return
     } catch (e: androidx.credentials.exceptions.GetCredentialException) {
       android.util.Log.w("Nivi", "Google sheet failed, using the browser: ${e.type}")
-      browserSignIn()
+      return browserSignIn()
     } catch (e: kotlinx.coroutines.CancellationException) {
-      throw e
+      busy = false; throw e
     } catch (e: Exception) {
-      error = e.message ?: "Sign-in failed"
-    } finally {
+      error = e.message ?: "Sign-in failed"; busy = false; return
+    }
+    exchange { container.finance.signInWithGoogleToken(token, raw) }
+  }
+
+  // Runs on the app's scope, not this screen's. Turning the phone rebuilds the screen, and a cancel after the
+  // one-time code was used would leave the person signed out with a code that no longer works.
+  private fun exchange(block: suspend () -> Unit) {
+    busy = true
+    NiviApplication.scope.launch {
+      runCatching { block() }.onFailure { if (it !is kotlinx.coroutines.CancellationException) error = it.message ?: "Sign-in failed" }
       busy = false
     }
   }
@@ -168,12 +177,14 @@ class MainActivity : FragmentActivity() {
       val code = data.getQueryParameter("code")
       val err = data.getQueryParameter("error_description")
       if (code == null) { error = err ?: "Sign-in was cancelled."; return }
-      busy = true
-      lifecycleScope.launch {
-        runCatching { container.finance.completeSignIn(code) }.onFailure { error = it.message ?: "Sign-in failed" }
-        busy = false
-      }
+      exchange { container.finance.completeSignIn(code) }
       return
     }
+  }
+
+  private companion object {
+    // Kept outside the screen, so a sign-in that is running still shows after the phone turns.
+    var busy by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
   }
 }

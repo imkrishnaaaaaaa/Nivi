@@ -11,12 +11,13 @@ Reference docs that stay separate are listed in Part 12.
 ## Overall progress
 
 ```
-[#####################...................] 53% of the planned app
+[#######################.................] 57% of the planned app
+[##############################..........] 76% of the UI revamp (docs/UI_REVAMP.md)
 ```
 
 How the number works. Every feature below has a size: small 1, medium 2, large 3. Done counts its full size, partly counts half, not started counts 0. Progress is the counted points divided by all points. Update a row and the bar each time a feature lands. Non-goals (Part 2) are not counted.
 
-Today: done 27 points, partly 20 points counted as 10, not started 23 points. (27 + 10) / 70 = 52.9%, shown as 53%. The web app row was dropped on 2026-12-04, when the web app was retired. On 2026-12-17 release signing moved to done, and the app lock and update check rows were added.
+Today: done 29 points, partly 22 points counted as 11, not started 19 points. (29 + 11) / 70 = 57.1%, shown as 57%. The web app row was dropped on 2026-12-04, when the web app was retired. On 2026-12-17 release signing moved to done, and the app lock and update check rows were added. On 2026-12-18 the UI revamp reached 76% (13.29), and bank notification capture moved to partly (13.30). The same day the review queue for drafts moved to done (13.31). It sits inside the "Smoothness and premium animations" row, which stays partly done until the revamp is finished, so the app bar did not move.
 
 | Area | Feature | Size | Status |
 |---|---|---|---|
@@ -35,11 +36,11 @@ Today: done 27 points, partly 20 points counted as 10, not started 23 points. (2
 | Money | Credit score history | 1 | done |
 | Money | Notifications bell | 1 | done |
 | Money | Autopay | 1 | done |
-| Capture | SMS auto-capture (helper app, M5) | 3 | partly: the parser and its tests only |
-| Capture | Bank notification capture | 2 | not started |
+| Capture | SMS auto-capture (helper app, M5) | 3 | partly: the helper catches bank SMS, Nivi turns them into drafts, guesses account and category, and syncs them without the message text. Checked on the emulator 2026-12-18 (13.30, 13.31). Not tested on a real phone with real bank SMS |
+| Capture | Bank notification capture | 2 | partly: the helper catches payment and bank app notifications with an amount, from a watch list of 7 payment apps and 13 bank apps. Checked on the emulator 2026-12-18 (13.30). The review list works (13.31). Not tested on a real phone with real app alerts |
 | Capture | Email receipt capture | 2 | not started |
 | Capture | Receipt photo (OCR) | 2 | not started |
-| Capture | Review queue for drafts | 2 | not started |
+| Capture | Review queue for drafts | 2 | done: "N payments to check" on Home, a review panel with Confirm, Edit, Skip and Undo, income or paid back asked each time, "Probably already logged", learned categories. Checked on the emulator 2026-12-18 (13.31) |
 | Planned | Investments: SIP, FD, RD, bonds | 3 | partly: screens built 2026-12-02 (add, edit, delete, payout schedule, mark as received, fund NAV from AMFI, gain and yearly return) on the live holdings and holding_transactions tables, checked on the emulator in demo mode 2026-12-02. Own payout list per holding added 2026-12-17 (13.27). Not checked against the real server. No SMS matching |
 | Planned | Import CAS statement for fund units (13.8) | 2 | partly: built 2026-12-02, checked on the emulator with a made-up password locked PDF and the live AMFI file. Not checked with a real CAMS or KFintech statement |
 | Planned | Moves between own accounts, Cash in hand, balances (13.24) | 3 | partly: built and staged 2026-12-01, needs migration 004 run |
@@ -52,7 +53,7 @@ Today: done 27 points, partly 20 points counted as 10, not started 23 points. (2
 | Planned | Insurance (13.23.5) | 1 | not started |
 | Planned | Goals and net worth (13.23.5) | 2 | not started |
 | Quality | Five tab layout (13.25) | 1 | done: Home, Add (centre), Money. Khata and Ask AI join when they are built |
-| Quality | Smoothness and premium animations | 2 | partly |
+| Quality | Smoothness and premium animations | 2 | partly: UI revamp 76% on 2026-12-18 (docs/UI_REVAMP.md, 13.29) |
 | Quality | UX backlog: swipe actions, "Discard changes?", large font | 2 | done: swipe left to delete with Undo, "Discard changes?" on the edit sheet, checked at 2x text, "Set balance" on accounts never set |
 | Quality | Automatic tests for sync and migrations | 2 | done: 17 emulator tests (sync against a fake server, migrations, cleanup, backup) |
 | Release | Install without the Play Protect block | 2 | not started, waits for the owner's message |
@@ -172,7 +173,7 @@ One user today: the owner, on Android, with web access from other devices. The d
 | Email auto-parsing | Email receipts and invoices become drafts | [ ] no code (M5b) |
 | Bank notification parsing | Bank app notifications become drafts | [ ] removed from the main app, planned for the capture helper app (13.4) |
 | Receipt OCR | Photo or PDF receipt becomes a draft | [ ] removed with ML Kit to keep the APK small, planned for M5b |
-| Zero-touch logging | Drafts become expenses with little or no review | [ ] needs M5. Tables `capture_events`, `parse_rules`, `merchant_rules` are live (migration 003). |
+| Zero-touch logging | Drafts become expenses with little or no review | [~] one tap: a draft from a known merchant arrives with its category and account filled in (13.31). Nothing saves without the tap, by owner rule. |
 | Income tracking | Log income, not only spending | [x] phone built 2026-12-01: Expense or Income switch on Add, income sources, Stats "Money in and out". The web hides income until Part 8. Needs migration 004 run before the first real income. |
 | Accounts | Cash, bank, card, wallet with balances | [x] My Money tab: accounts with bank and card details, credit card usage, sync (migration 001 and 002 live) |
 
@@ -781,6 +782,8 @@ Do them in this order. Each milestone ends with screenshots from the emulator an
 10. **M8 Release.** Signing for both APKs, R8, GitHub Releases, Obtainium (Phase 7).
 
 ### 13.4 Install without the Play Protect block
+
+**Version 1 decisions (Owner, 2026-12-18).** Build the capture helper next, before email. Reason: some banks no longer send SMS for small UPI payments, and payment apps still notify each one. The owner receives mostly on PhonePe and pays with several apps, so one shared reader handles every payment app, and messages it cannot read go to review to be tuned from real samples. The full version 1 design, with what is in and what waits for version 2, is in docs/superpowers/specs/2026-12-18-capture-helper-design.md. The helper's own install may hit the block below, so plan to install it once with a cable (`adb install`).
 
 **The problem.** Google Play Protect's "enhanced fraud protection" blocks apps installed from a browser, chat app or file manager when they ask for `RECEIVE_SMS`, `READ_SMS`, `RECEIVE_MMS`, `BIND_NOTIFICATION_LISTENER_SERVICE` or accessibility service permissions. India is a pilot region. Google reads the manifest at install time, so asking for the permission later at runtime does not help. Every update is checked again.
 
@@ -1616,3 +1619,106 @@ Home      Money      ( + )      Khata      Ask AI
 - The new release job on GitHub itself. It first runs on the next push.
 - Edit in the release build: the emulator's System UI and keyboard froze, with no Nivi code in the stuck thread.
 - The release build against the real server.
+
+### 13.29 UI revamp: titles, large text, cards, motion, search, tiles, sheets, step line (branch `krishna/feat/new-release-features`, 2026-12-17 and 2026-12-18)
+
+**Owner request (2026-12-17).** Carry on with the next items in docs/UI_REVAMP.md and fix Home amounts that break across two lines at large text.
+
+**Owner decisions:**
+- 1.4: page titles sit beside the back arrow, not on their own line below it.
+- 2.2: no white inner panel inside grey cards, because a card inside a card crowds the screen and no screen needs one.
+
+**Built:**
+- 1.4 Titles. Back-arrow pages use the 30 sp headline. Bottom sheets and big panels use a new 22 sp `sheetTitle`. Small popups stay at 18 sp. Long titles end in "..." instead of wrapping.
+- Large text. The In, Out and Saved amounts on Home and the Total, Entries and Average row on Search stay on one line and shrink a little to fit, with a small gap between columns. At normal text size they look exactly as before.
+- 2.5 Tab change motion. While a tab page moves off centre it fades to half and shrinks to 94%, and the arriving page does the reverse. Pages still slide the full width so a swipe follows the finger.
+- 2.6 Home entrance. At app start the hero card, "Money in and out" and Pace rise in one after another, 260 ms each, 50 ms apart.
+- Reduce motion turns off both 2.5 and 2.6.
+- 2.7 Search field. The field is a pill and the filter button a round ink button, white in dark mode. A small count badge shows how many filters are on, and screen readers hear "Filters, 1 on".
+- Large text, second pass. Long category names in list rows end in "...". The tab switch labels too.
+- 2.8 Category tiles. Picking a category on Add and in the Edit expense sheet uses square tiles with an icon over the name. They widen at large text and open scrolled to the picked one.
+- 2.10 Rolling number, more places. A holding's value on its page and the card's "This cycle" amount roll digit by digit when they change. Narrow columns keep shrink to fit instead. Account balances do not roll yet, so 2.10 stays partly done.
+- 2.14 Stat tiles. Invested, Worth and Fund gain on Investments have icons, and the value shrinks to fit.
+- 2.15 Sheets. One shared sheet for all 8 form sheets: round 32 dp top, a small handle, and a strip that turns to glass once the form scrolls under it. At rest it is plain, because blur would smear the title.
+- 2.9 Step line. Done payout dots are bigger with a check. Funds show their last five SIP months and the next one on the same line.
+- UI revamp progress: 76% (42 of 56 items done, 1 partly done).
+
+**Verified (emulator, debug build):** lint, 144 unit tests and the CI font check pass. Screenshots of Home and Search at 2x text, before and after. Tab change frames at 10x slower animation in light mode. App start frames at 10x slower: the header shows while the hero card and cards are still hidden, then all are in place. Search in light and dark mode, with one filter on: the badge shows "1". On 2026-12-18: "Entertainm..." in Search at 2x text, category tiles on Add at 1x and 2x and in dark mode, the Edit expense and Edit investment sheets with the new handle, swipe down still closes a sheet, Investments tiles with icons, FD and bond lines with checks, the fund's SIP line, the holding page value and the card's "This cycle" line.
+
+**Not verified:**
+- The middle of the Home rise (frames landed before and after it).
+- The sheet glass while scrolled: no demo sheet is taller than the screen, and the emulator keyboard floats, so no form scrolled.
+- A rolling number changing while watched (the values did not change during the checks).
+- The step line in dark mode.
+- A dark mode frame in the middle of a tab change.
+- Smoothness on a real phone.
+- Investments and Credit cards titles on screen.
+
+**Seen, not fixed yet:** after a dark mode or text size change the debug build shows black for 8 to 30 s and reopens on Home. Once, the phone's Back did not close the card page (the arrow did). Not checked further.
+
+### 13.30 Capture helper, part 1: catch and hand over (2026-12-18)
+
+**Owner request (2026-12-18).** Build the capture helper first, because some banks no longer send SMS for small UPI payments and payment apps still notify. Several people use Nivi on many phone models. Decisions are in the design doc docs/superpowers/specs/2026-12-18-capture-helper-design.md, the steps in docs/superpowers/plans/2026-12-18-capture-helper.md.
+
+**Built:**
+- A second app, `com.nivi.capture` (Gradle module `:capture`, 36 KB). It catches bank SMS from letter senders like VM-HDFCBK and notifications from watched payment and bank apps, when they name an amount. It drops OTPs and anything from a phone number. It saves each message in its own small database and shows a status screen with buttons to allow SMS and notification access.
+- A locked door: only an app signed with Nivi's key can read the helper's messages (signature permission `com.nivi.permission.READ_CAPTURES`). Both apps declare it, so the install order does not matter.
+- Nivi gets a "new message" signal, reads unread messages, parses them with the SMS reader and saves pending capture events. It also checks on every app start. A message is marked read only after it is saved.
+- A test fails if Nivi's manifest ever asks for SMS, notification or accessibility access. Proven by adding SMS access for a moment: the test failed.
+- Every release also builds and signs the helper with the same key, as `Nivi-Capture-v1.0.0.apk`. The helper keeps its own version, so people reinstall it only when it changes. The update check never offers the helper as the Nivi update.
+
+**Verified on the emulator (debug builds, 2026-12-18):** a bank SMS (₹120 Swiggy), a card SMS (₹349 Zomato) and a payment notification (₹42 Chai Point) each became a pending capture event in Nivi with the right amount and merchant. An SMS sent while the signal was failing was picked up by the next import. An OTP SMS, an SMS from a 10 digit number and a notification with no amount were all ignored. Lint passes, 151 Nivi tests and 7 helper tests pass, both release APKs build, and the release rename step was run locally.
+
+**Not verified:**
+- A real phone, real bank SMS and real app notifications.
+- Whether Play Protect blocks the helper install, and the steps around it.
+- The release job on GitHub with the real key (it runs on the next push to main).
+- The package names in the watch list, taken from the Play Store from memory.
+
+**Next (part 2):** the shared notification reader, "Probably already logged", the review list on Home, and the Auto-capture row in Settings with steps per phone brand. Then part 3: sync of capture events and learned rules, phone database 7, and keeping raw text out of the backup file.
+
+### 13.31 Capture helper, parts 2 and 3: review list, learning and sync (2026-12-18)
+
+**Owner request (2026-12-18).** "complete the capture part 2 and 3". Design in docs/superpowers/specs/2026-12-18-capture-helper-design.md.
+
+**Built (part 2, review):**
+- One reader for SMS and app alerts. It also reads the last 4 digits of the account ("A/c XX1234", "Card ending 4321") and stops the name before "successfully" or "using".
+- A bank SMS and the app alert for the same payment (same amount and direction, within 10 minutes) become one draft. The SMS gives the account, the app gives the shop or person.
+- Home shows "N payments to check" when drafts wait. It opens a panel, the same way Search opens. The bell stays for budget and score alerts.
+- Each draft shows the shop or person, amount, where it came from, time, and the guess. Money out starts as Expense. Money in asks Income or Paid back each time (owner rule). Move is offered on both.
+- Confirm saves at once when the category is known. Otherwise "Fill in" opens the expense sheet, already filled, and asks for a category before it saves. Skip has Undo. A message Nivi cannot read shows its text with Skip and "Add by hand".
+- "Probably already logged": same amount and type, within a day, same account when both are known, from a row typed by hand. Skip becomes the main button.
+- Paid back is saved as income with the tag paidback under a "Paid back" category. It changes the account balance but stays out of income totals and the savings rate.
+- Nivi learns: the category picked for a merchant fills the next draft from there, and the account picked for an app alert fills the next alert from that app.
+- Settings, Auto-capture: whether the helper works, when it last caught a payment, the steps still left on this phone (read from the brand and Android version, never asked), a warning after 3 quiet days, "Get Nivi Capture" when the release has it, a newer helper notice, and a switch for each of the 20 watched apps.
+
+**Built (part 3, data):**
+- Phone database 7: capture `source` renamed to `channel` with rows kept, `note` on captures, `capture_event_id` and `needs_review` on expenses, and the `merchant_rules` and `capture_sources` tables.
+- Sync pushes captures, rules and app switches before expenses, then pulls the last 90 days of captures and all rules. Message text is never sent. Rules use ids made from the book and the name, so two phones write the same server row.
+- An expense row sends `capture_event_id` only when it has one, so typed rows never depend on it.
+- The backup file leaves out message text.
+- After each sync, and whenever Settings sees the helper, Nivi sends the app switches to the helper.
+
+**Verified on the emulator (debug builds, 2026-12-18):** the old version 6 data moved to version 7 with all 3 drafts kept. Home showed "3 payments to check". Fill in, Food and HDFC Savings saved a linked expense and taught "swiggy → Food". The next Swiggy SMS arrived as "Food, from HDFC Savings" with Confirm, which saved it. A ₹55 SMS and a ₹55 app alert became one draft named "Ramu Tea Stall" on HDFC Savings. A ₹123 alert matching a typed ₹123 row showed "Probably already logged". Skip with Undo brought a draft back. Switching PhonePe off reached the helper's list. With the helper removed, Settings showed the 5 steps. Lint passes, 173 Nivi tests and 7 helper tests pass.
+
+**Not verified:**
+- Sync with a real account: the emulator runs in demo mode, which never talks to Supabase. The first real sync is the test.
+- A real phone, real bank SMS and app alerts, and Play Protect.
+- "Get Nivi Capture" with a real download link: no release carries the helper yet.
+- The battery warning after 3 quiet days.
+
+**Rulings:**
+- Paid back is income with a tag, not a new type, so the server needs no migration. Cost if wrong: a later move to splits reads the tag.
+- Expenses made from captures never count as "already logged", because twins are merged first. So two chais of the same price on one morning stay two drafts.
+- The 90 day pull window keeps a new phone fast. Older decisions are not needed for review.
+
+### 13.32 Fixes from the review list and UI polish (2026-12-18)
+
+These close items from docs/android-review.md. That file belongs to another review, so the fixes are written down here.
+
+- Card page Back: the card and investment pages stayed alive on a tab that was off screen and took the Back press. Their Back now works only while their tab is the one on screen (LocalTabActive in Kit.kt). Checked on the emulator: open a card, switch to Add, press Back, and Nivi leaves as expected. On Money, Back closes the card page.
+- R12 budgets keep paise: the budget sheet shows and saves paise. A ₹40,000.555 typed becomes ₹40,000.55, saved as 4000055 paise, and shows the same on reopening. Tests: MoneyInputTest.budgetLimitKeepsPaise.
+- Autopay amount: uses the same 7 rupee digit and 2 paise digit rule as the keypad. Typing "1.999" keeps "1.99". Tests: MoneyInputTest.typedAmountsFollowTheKeypadRule.
+- R14 sign-in and rotation: the Google code exchange runs on the app's scope, and the busy and error state lives outside the screen. Turning the phone mid sign-in no longer cancels it. Not tested, because demo mode has no real Google sign-in.
+
+UI revamp items 2.10, 2.13, 6.4 and 6.5 are done, see docs/UI_REVAMP.md. 6.1 dark mode pass is not started.

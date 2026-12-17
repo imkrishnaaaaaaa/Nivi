@@ -91,14 +91,23 @@ fun Modifier.introMark(): Modifier {
   }
 }
 
-/** Slides a part of the page up as the splash leaves. Lower orders come first. Settled pages ignore it. */
+/**
+ * Slides a part of the page up as the splash leaves. Lower orders come first. Settled pages ignore it.
+ * [quick] is for Home, which opens many times a day: a short rise of a fixed small distance, so tall cards do not travel far.
+ */
 @Composable
-fun Modifier.introEnter(order: Int): Modifier {
+fun Modifier.introEnter(order: Int, quick: Boolean = false): Modifier {
   val scope = LocalIntro.current ?: return this
-  val wait = 280 + order * 70
+  val rise = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.roundToPx() }
   return with(scope) {
     this@introEnter.animateEnterExit(
-      enter = slideInVertically(tween(580, wait, Motion.EaseOut)) { it / 2 } + fadeIn(tween(430, wait)),
+      enter = if (quick) {
+        val wait = 280 + order * 50
+        slideInVertically(tween(Motion.SMALL, wait, Motion.EaseOut)) { rise } + fadeIn(tween(200, wait))
+      } else {
+        val wait = 280 + order * 70
+        slideInVertically(tween(580, wait, Motion.EaseOut)) { it / 2 } + fadeIn(tween(430, wait))
+      },
       exit = ExitTransition.None,
     )
   }

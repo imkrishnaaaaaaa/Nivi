@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -62,6 +63,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -156,8 +158,8 @@ fun CountUpMoney(paise: Long, style: TextStyle, modifier: Modifier = Modifier, c
  * Digits are keyed from the right, so ones stay ones when the number gets longer. Nunito digits are all one width, so nothing shifts.
  */
 @Composable
-fun RollingMoney(paise: Long, style: TextStyle, modifier: Modifier = Modifier, color: androidx.compose.ui.graphics.Color = nivi.text1) {
-  val text = money(paise, whole = true)
+fun RollingMoney(paise: Long, style: TextStyle, modifier: Modifier = Modifier, color: androidx.compose.ui.graphics.Color = nivi.text1, whole: Boolean = true) {
+  val text = money(paise, whole = whole)
   var last by remember { mutableStateOf(paise) }
   val up = paise >= last
   LaunchedEffect(paise) { last = paise }
@@ -217,6 +219,30 @@ fun <T> ChipRail(items: List<T>, selected: (T) -> Boolean, label: (T) -> String,
   ) { items(items) { Chip(label(it), selected(it)) { onPick(it) } } }
 }
 
+/** Square tiles with an icon over the name, for picking a category. Easier to spot by icon than a row of words. */
+@Composable
+fun <T> TileRail(items: List<T>, selected: (T) -> Boolean, label: (T) -> String, onPick: (T) -> Unit, modifier: Modifier = Modifier) {
+  val c = nivi
+  // Opens scrolled to the picked tile, so editing an expense shows its category without a swipe.
+  val rail = androidx.compose.foundation.lazy.rememberLazyListState(items.indexOfFirst(selected).coerceAtLeast(0))
+  LazyRow(modifier.fillMaxWidth(), state = rail, contentPadding = PaddingValues(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+    items(items) { item ->
+      val on = selected(item)
+      val bg by androidx.compose.animation.animateColorAsState(if (on) c.brand else c.surface2, tween(Motion.SMALL, easing = Motion.EaseOut), label = "tile")
+      val fg by androidx.compose.animation.animateColorAsState(if (on) c.onBrand else c.text1, tween(Motion.SMALL, easing = Motion.EaseOut), label = "tileText")
+      Column(
+        // Square at normal text size. Large text widens it, so names stay readable.
+        Modifier.widthIn(min = 76.dp, max = 128.dp).height(76.dp).pressable({ onPick(item) }, haptic = true).semantics { this.selected = on }
+          .clip(RoundedCornerShape(Radius.control)).background(bg).padding(Space.xs),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+      ) {
+        Icon(categoryIcon(label(item)), contentDescription = null, tint = fg, modifier = Modifier.size(24.dp))
+        Text(label(item), style = NiviType.micro, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = Space.xs, start = Space.xs, end = Space.xs))
+      }
+    }
+  }
+}
+
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
   Text(text, style = NiviType.title, color = nivi.text1, modifier = modifier.padding(horizontal = Space.lg, vertical = Space.sm))
@@ -251,20 +277,59 @@ fun Spinner(color: androidx.compose.ui.graphics.Color = nivi.brand, size: Dp = 2
   androidx.compose.material3.CircularProgressIndicator(color = color, strokeWidth = 2.5.dp, modifier = Modifier.size(size))
 }
 
-/** Grey block that gently pulses while data loads, shaped like the content that will replace it. */
+/** Grey block that gently pulses while data loads, shaped like the content that will replace it. Still when the phone's animations are off. */
 @Composable
 fun Skeleton(height: Dp, modifier: Modifier = Modifier) {
   val c = nivi
+  val still = com.nivi.app.ui.theme.reducedMotion()
   val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "skeleton")
   val a by pulse.animateFloat(0.45f, 1f, androidx.compose.animation.core.infiniteRepeatable(
     tween(900, easing = Motion.EaseOut), androidx.compose.animation.core.RepeatMode.Reverse), label = "alpha")
-  Box(modifier.fillMaxWidth().height(height).graphicsLayer { alpha = a }.clip(RoundedCornerShape(Radius.card)).background(c.surface))
+  Box(modifier.fillMaxWidth().height(height).graphicsLayer { alpha = if (still) 0.7f else a }.clip(RoundedCornerShape(Radius.card)).background(c.surface))
+}
+
+/**
+ * For waits that can pass a second, like reading a statement or getting fund prices: a dotted path with a dot
+ * walking along it, and a short line saying what is happening. Nothing shows for the first second, so a quick
+ * answer never flashes it. With the phone's animations off the dot stays in the middle.
+ */
+@Composable
+fun StoryLoader(line: String, modifier: Modifier = Modifier) {
+  val c = nivi
+  var show by remember { mutableStateOf(false) }
+  LaunchedEffect(Unit) { kotlinx.coroutines.delay(1000); show = true }
+  val still = com.nivi.app.ui.theme.reducedMotion()
+  val walk = androidx.compose.animation.core.rememberInfiniteTransition(label = "story")
+  val t by walk.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
+    tween(1400, easing = Motion.EaseOut), androidx.compose.animation.core.RepeatMode.Restart), label = "walk")
+  AnimatedVisibility(show, modifier, enter = fadeIn(tween(Motion.SMALL)), exit = fadeOut(tween(Motion.PRESS))) {
+    // Read once as the line, not as a drawing.
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+      horizontalAlignment = Alignment.CenterHorizontally) {
+      Canvas(Modifier.size(120.dp, 12.dp)) {
+        val dots = 7
+        val gap = size.width / (dots - 1)
+        val y = size.height / 2
+        repeat(dots) { drawCircle(c.surface3, 2.dp.toPx(), Offset(it * gap, y)) }
+        drawCircle(c.text1, 5.dp.toPx(), Offset(if (still) size.width / 2 else size.width * t, y))
+      }
+      androidx.compose.animation.AnimatedContent(line, label = "line") {
+        Text(it, style = NiviType.caption, color = c.text2, modifier = Modifier.padding(top = Space.sm))
+      }
+    }
+  }
 }
 
 // Actions run on the app scope, not the screen's. A sheet that shows "Undo" closes at once,
 // and its own scope dies with it, which would make Undo do nothing.
 /** The app's one toast, so any row can offer Undo without passing it down every screen. */
 val LocalToast = androidx.compose.runtime.staticCompositionLocalOf<ToastState?> { null }
+
+/**
+ * True while this tab is the one on screen. The pager keeps the next tab alive off screen, and a Back handler
+ * there would take the press, so the tab the person sees would not react.
+ */
+val LocalTabActive = androidx.compose.runtime.compositionLocalOf { true }
 
 class ToastState(private val scope: kotlinx.coroutines.CoroutineScope = com.nivi.app.NiviApplication.scope) {
   var message by mutableStateOf<String?>(null); private set
@@ -359,7 +424,7 @@ fun BackBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() 
   val c = nivi
   Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
     IconButton(Lucide.ArrowLeft, "Back", onBack)
-    Text(title, style = NiviType.title, color = c.text1, modifier = Modifier.weight(1f).padding(start = Space.xs))
+    Text(title, style = NiviType.headline, color = c.text1, modifier = Modifier.weight(1f).padding(start = Space.xs), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     actions()
   }
 }
@@ -396,10 +461,11 @@ fun InputBox(
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Box(Modifier.weight(1f)) {
-      if (value.isEmpty()) Text(hint, style = NiviType.body, color = c.text3)
       androidx.compose.foundation.text.BasicTextField(
         value, onChange, singleLine = singleLine, textStyle = NiviType.body.copy(color = c.text1),
         cursorBrush = androidx.compose.ui.graphics.SolidColor(c.brand), modifier = Modifier.fillMaxWidth(),
+        // The hint sits inside the field, so a screen reader reads it as the empty field's name.
+        decorationBox = { field -> Box { if (value.isEmpty()) Text(hint, style = NiviType.body, color = c.text3); field() } },
         visualTransformation = if (password && !visible) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
           autoCorrectEnabled = !(email || password),
@@ -536,7 +602,7 @@ fun <T> SlidingSwitch(options: List<T>, selected: T, label: (T) -> String, onSel
           Modifier.weight(1f).fillMaxHeight().pressable({ onSelect(o) }, haptic = true, role = androidx.compose.ui.semantics.Role.Tab)
             .semantics { this.selected = on },
           contentAlignment = Alignment.Center,
-        ) { Text(label(o), style = NiviType.bodyStrong, color = tint, maxLines = 1) }
+        ) { Text(label(o), style = NiviType.bodyStrong, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis) }
       }
     }
   }
@@ -554,22 +620,28 @@ fun popScale(progress: Float, at: Float, span: Float = 0.18f): Float {
 
 /**
  * Dots joined by a line, for things that happen in steps like FD payouts or SIP months.
- * The first [done] dots are filled ink, the rest are hollow. The line between filled dots is ink too.
+ * The first [done] dots are filled ink with a check, the rest are small and hollow. The line between done dots is ink too.
  */
 @Composable
 fun StepLine(done: Int, total: Int, modifier: Modifier = Modifier) {
   val c = nivi
-  Canvas(modifier.fillMaxWidth().height(12.dp)) {
+  Canvas(modifier.fillMaxWidth().height(16.dp)) {
     if (total < 2) return@Canvas
-    val r = 4.dp.toPx(); val y = size.height / 2
+    val r = 7.dp.toPx(); val small = 4.dp.toPx(); val y = size.height / 2
     val step = (size.width - 2 * r) / (total - 1)
     for (i in 0 until total - 1) {
       drawLine(if (i < done - 1) c.text1 else c.surface3, Offset(r + i * step, y), Offset(r + (i + 1) * step, y), 2.dp.toPx())
     }
+    val tick = 1.5.dp.toPx()
     for (i in 0 until total) {
       val o = Offset(r + i * step, y)
-      if (i < done) drawCircle(c.text1, r, o)
-      else { drawCircle(c.surface, r, o); drawCircle(c.surface3, r - 1.dp.toPx(), o, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) }
+      if (i < done) {
+        drawCircle(c.text1, r, o)
+        // A small check drawn as two strokes, in the page colour so it shows on the ink dot.
+        val a = o + Offset(-0.42f * r, 0.02f * r); val b = o + Offset(-0.1f * r, 0.34f * r); val e = o + Offset(0.44f * r, -0.3f * r)
+        drawLine(c.bg, a, b, tick, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(c.bg, b, e, tick, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+      } else { drawCircle(c.surface, small, o); drawCircle(c.surface3, small - 1.dp.toPx(), o, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) }
     }
   }
 }

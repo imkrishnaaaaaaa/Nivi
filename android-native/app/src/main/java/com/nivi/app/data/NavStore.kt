@@ -17,6 +17,9 @@ class NavStore(context: Context) {
   private val lock = Mutex()
   private val _funds = MutableStateFlow<Map<String, Nav.Fund>>(emptyMap())
   val funds: StateFlow<Map<String, Nav.Fund>> = _funds
+  private val _downloading = MutableStateFlow(false)
+  /** True while the daily file downloads, so a screen waiting on it can say so. */
+  val downloading: StateFlow<Boolean> = _downloading
 
   /** Reads the copy on the phone, then downloads a new one if it is a day old. Safe to call often. */
   suspend fun refresh() = lock.withLock {
@@ -24,8 +27,11 @@ class NavStore(context: Context) {
       runCatching {
         if (_funds.value.isEmpty() && file.exists()) _funds.value = Nav.parse(file.readText())
         if (System.currentTimeMillis() - file.lastModified() < DAY) return@runCatching
-        val text = URL(URL_NAV).openConnection().apply { connectTimeout = 15_000; readTimeout = 30_000 }
-          .getInputStream().bufferedReader().use { it.readText() }
+        _downloading.value = true
+        val text = try {
+          URL(URL_NAV).openConnection().apply { connectTimeout = 15_000; readTimeout = 30_000 }
+            .getInputStream().bufferedReader().use { it.readText() }
+        } finally { _downloading.value = false }
         val parsed = Nav.parse(text)
         // An empty or broken download must not replace a good copy.
         if (parsed.isEmpty()) return@runCatching

@@ -41,7 +41,7 @@ data class BookData(
   private val acctById = accounts.associateBy { it.id }
   fun account(id: UUID?) = id?.let(acctById::get)
   val spending = expenses.filter { it.type == TransactionType.EXPENSE }
-  val income = expenses.filter { it.type == TransactionType.INCOME }
+  val income = expenses.filter { com.nivi.app.finance.isEarning(it) }
   val moves = expenses.filter { it.type == TransactionType.TRANSFER }
   val overallBudget = budgets.firstOrNull { it.categoryId == null }?.monthlyLimit
 }

@@ -25,6 +25,8 @@ class NiviApplication : Application() {
     instance = this
     container = AppContainer(this)
     schedulePeriodicSync()
+    // Picks up anything the capture helper caught while Nivi was closed or a signal was missed.
+    com.nivi.app.capture.importCaptures(this)
   }
 
   private fun schedulePeriodicSync() {

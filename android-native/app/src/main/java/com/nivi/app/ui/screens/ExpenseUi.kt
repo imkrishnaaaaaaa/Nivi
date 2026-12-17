@@ -114,7 +114,7 @@ private fun ExpenseRowBody(e: ExpenseEntity, data: BookData, onClick: () -> Unit
   ) {
     com.nivi.app.ui.components.CategoryBadge(if (isMove) "Move" else cat)
     Column(Modifier.weight(1f).padding(horizontal = Space.md)) {
-      Text(cat, style = NiviType.bodyStrong, color = c.text1, maxLines = 1)
+      Text(cat, style = NiviType.bodyStrong, color = c.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
       if (sub.isNotEmpty()) Text(sub, style = NiviType.caption, color = c.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     Column(horizontalAlignment = Alignment.End) {
@@ -125,10 +125,10 @@ private fun ExpenseRowBody(e: ExpenseEntity, data: BookData, onClick: () -> Unit
   }
 }
 
-/** Edit or delete one expense. Opens from any list. */
+/** Edit or delete one expense. Opens from any list. With a draft, it checks a captured payment before it is saved. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExpenseSheet(e: ExpenseEntity, data: BookData, toast: ToastState, onClose: () -> Unit) {
+fun ExpenseSheet(e: ExpenseEntity, data: BookData, toast: ToastState, draft: com.nivi.app.capture.Draft? = null, onClose: () -> Unit) {
   val c = nivi
   val f = NiviApplication.instance.container.finance
   val scope = rememberCoroutineScope()
@@ -165,12 +165,9 @@ fun ExpenseSheet(e: ExpenseEntity, data: BookData, toast: ToastState, onClose: (
     // Back can hide the sheet before asking, so Keep editing brings it back up.
     dismissButton = { androidx.compose.material3.TextButton({ askDiscard = false; scope.launch { sheet.show() } }) { Text("Keep editing", color = c.brand) } },
   )
-  ModalBottomSheet(
-    onDismissRequest = { if (dirty) askDiscard = true else onClose() }, sheetState = sheet, containerColor = c.surface,
-    shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
-  ) {
-    Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = Space.lg)) {
-      Text(when { isMove -> "Edit move"; isIncome -> "Edit income"; else -> "Edit expense" }, style = NiviType.title, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
+  com.nivi.app.ui.components.NiviSheet({ if (dirty) askDiscard = true else onClose() }, sheet) { top, scroll ->
+    Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(scroll).padding(top = top).padding(bottom = Space.lg)) {
+      Text(when { draft != null -> "Check payment"; isMove -> "Edit move"; isIncome -> "Edit income"; else -> "Edit expense" }, style = NiviType.sheetTitle, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
       val fieldColors = OutlinedTextFieldDefaults.colors(focusedBorderColor = c.brand, unfocusedBorderColor = c.line, cursorColor = c.brand)
       OutlinedTextField(
         amount, { amount = cleanAmount(it, amount) }, label = { Text("Amount") },
@@ -186,7 +183,7 @@ fun ExpenseSheet(e: ExpenseEntity, data: BookData, toast: ToastState, onClose: (
         ChipRail(data.accounts, { it.id == toAcct }, { it.name }, { toAcct = it.id })
       } else {
       FieldLabel(if (isIncome) "Source" else "Category", required = true)
-      ChipRail(cats, { it.id == cat }, { it.name }, { cat = it.id; src = null })
+      com.nivi.app.ui.components.TileRail(cats, { it.id == cat }, { it.name }, { cat = it.id; src = null })
       val sources = data.sources.filter { it.categoryId == null || it.categoryId == cat }
       if (!isIncome && sources.isNotEmpty()) {
         FieldLabel("Subcategory")
@@ -204,7 +201,8 @@ fun ExpenseSheet(e: ExpenseEntity, data: BookData, toast: ToastState, onClose: (
         modifier = Modifier.fillMaxWidth().padding(Space.lg),
       )
       Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
-        Text(
+        // A draft is not saved yet, so there is nothing to delete. Skip lives in the review list.
+        if (draft == null) Text(
           "Delete", style = NiviType.bodyStrong, color = c.danger,
           modifier = Modifier.pressable({
             scope.safeLaunch(toast) {
@@ -215,12 +213,16 @@ fun ExpenseSheet(e: ExpenseEntity, data: BookData, toast: ToastState, onClose: (
           }).clip(RoundedCornerShape(Radius.control)).background(c.dangerTint).padding(horizontal = Space.xl, vertical = 18.dp),
         )
         val moveIssue = if (isMove) com.nivi.app.finance.Balances.moveProblem(acct, toAcct) else null
-        PrimaryButton(moveIssue ?: "Save changes", enabled = paise > 0 && moveIssue == null, modifier = Modifier.weight(1f), onClick = {
+        // A draft can start without a category, so one has to be picked before it saves.
+        val catIssue = if (!isMove && data.category(cat) == null) (if (isIncome) "Pick a source" else "Pick a category") else null
+        PrimaryButton(moveIssue ?: catIssue ?: if (draft != null) "Save" else "Save changes", enabled = paise > 0 && moveIssue == null && catIssue == null, modifier = Modifier.weight(1f), onClick = {
           scope.safeLaunch(toast) {
             val at = whenMs?.let { kotlinx.datetime.Instant.fromEpochMilliseconds(it) } ?: e.spentAt
-            if (isMove) f.saveMove(e.id, acct!!, toAcct!!, paise, notes, at)
-            else f.saveExpense(e.id, paise, cat, src, mode, notes, whenMs?.let { kotlinx.datetime.Instant.fromEpochMilliseconds(it) } ?: e.spentAt, acct, extraTags = tags, type = e.type)
-            toast.show("Saved changes", feel = Feel.SUCCESS)
+            if (isMove) f.saveMove(e.id, acct!!, toAcct!!, paise, notes, at, draft?.id)
+            else f.saveExpense(e.id, paise, cat, src, mode, notes, at, acct, extraTags = tags, type = e.type, captureEventId = draft?.id)
+            if (draft != null) NiviApplication.instance.container.captures.saved(draft, e.type, if (isMove) null else cat, acct,
+              if (com.nivi.app.capture.Captures.PAID_BACK_TAG in tags) "Paid back" else "")
+            toast.show(if (draft != null) "Saved ${money(paise)}" else "Saved changes", feel = Feel.SUCCESS)
             onClose()
           }
         })

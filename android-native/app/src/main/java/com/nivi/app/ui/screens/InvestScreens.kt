@@ -7,6 +7,9 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.geometry.Offset
 import com.nivi.app.ui.components.Feel
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.TrendingDown
+import com.composables.icons.lucide.TrendingUp
+import com.composables.icons.lucide.Wallet
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.X
 import androidx.compose.foundation.layout.size
@@ -21,6 +24,7 @@ import com.composables.icons.lucide.PiggyBank
 import com.composables.icons.lucide.ScrollText
 import com.composables.icons.lucide.ChartLine
 import com.nivi.app.ui.components.StepLine
+import com.nivi.app.ui.components.StoryLoader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -133,9 +137,11 @@ fun HoldingsCard(
   val fundGain = views.mapNotNull { it.third.gain }.takeIf { it.isNotEmpty() }?.sum()
   // Tiles share the tallest one's height, so a tile with a hint line does not stick out.
   Row(Modifier.padding(horizontal = Space.lg).fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-    StatTile("Invested", money(views.sumOf { it.third.invested }, whole = true), Modifier.weight(1f))
-    StatTile("Worth", money(views.sumOf { it.third.value }, whole = true), Modifier.weight(1f), "at maturity or today")
-    fundGain?.let { StatTile("Fund gain", (if (it < 0) "-" else "+") + money(kotlin.math.abs(it), whole = true), Modifier.weight(1f)) }
+    StatTile(Lucide.PiggyBank, "Invested", money(views.sumOf { it.third.invested }, whole = true), Modifier.weight(1f))
+    StatTile(Lucide.Wallet, "Worth", money(views.sumOf { it.third.value }, whole = true), Modifier.weight(1f), "at maturity or today")
+    fundGain?.let {
+      StatTile(if (it < 0) Lucide.TrendingDown else Lucide.TrendingUp, "Fund gain", (if (it < 0) "-" else "+") + money(kotlin.math.abs(it), whole = true), Modifier.weight(1f))
+    }
   }
   // Only funds with a known value get the chart. Without one, worth today is just what went in.
   val fundViews = views.filter { it.second == Kind.MF }.map { it.third }
@@ -166,6 +172,13 @@ fun HoldingsCard(
         val to = (from + 8).coerceAtMost(v.schedule.size)
         StepLine(due - from, to - from, Modifier.padding(top = Space.md).semantics {
           contentDescription = "${v.schedule.size} payouts, $due of them dated today or earlier"
+        })
+      }
+      // A fund's SIP has no end, so it shows the last few months paid, then the next one.
+      if (v.schedule.isEmpty() && v.nextSip != null && v.steps.isNotEmpty()) {
+        val paid = v.steps.size.coerceAtMost(5)
+        StepLine(paid, paid + 1, Modifier.padding(top = Space.md).semantics {
+          contentDescription = "${v.steps.size} SIPs paid, next on ${v.nextSip.format(dayFmt)}"
         })
       }
     }
@@ -233,13 +246,14 @@ private fun Legend(dot: androidx.compose.ui.graphics.Color, text: String) {
   }
 }
 
-/** A small grey tile with a label over one number. */
+/** A small grey tile with an icon, a label and one number. */
 @Composable
-private fun StatTile(label: String, value: String, modifier: Modifier = Modifier, hint: String? = null) {
+private fun StatTile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: String, modifier: Modifier = Modifier, hint: String? = null) {
   val c = nivi
   Column(modifier.fillMaxHeight().clip(RoundedCornerShape(Radius.control)).background(c.surface).padding(Space.md)) {
+    Icon(icon, contentDescription = null, tint = c.text2, modifier = Modifier.padding(bottom = Space.xs).size(18.dp))
     Text(label, style = NiviType.caption, color = c.text2)
-    Text(value, style = NiviType.bodyStrong, color = c.text1, maxLines = 1)
+    com.nivi.app.ui.theme.FitText(value, NiviType.bodyStrong, c.text1)
     hint?.let { Text(it, style = NiviType.micro, color = c.text3, maxLines = 2) }
   }
 }
@@ -346,11 +360,10 @@ fun HoldingSheet(existing: HoldingEntity?, toast: ToastState, onClose: () -> Uni
     dismissButton = { TextButton({ askDiscard = false; scope.launch { sheet.show() } }) { Text("Keep editing", color = c.brand) } },
   )
 
-  ModalBottomSheet({ if (dirty) askDiscard = true else onClose() }, sheetState = sheet, containerColor = c.surface,
-    shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)) {
+  com.nivi.app.ui.components.NiviSheet({ if (dirty) askDiscard = true else onClose() }, sheet) { top, scroll ->
     Box(Modifier.fillMaxWidth()) {
-      Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.lg)) {
-        Text(if (existing == null) "Add investment" else "Edit investment", style = NiviType.title, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
+      Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(scroll).padding(top = top).padding(bottom = Space.lg)) {
+        Text(if (existing == null) "Add investment" else "Edit investment", style = NiviType.sheetTitle, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
         if (existing == null) {
           FieldLabel("Type", required = true)
           ChipRail(Kind.entries, { it == kind }, { it.label }, { kind = it; perYear = if (it == Kind.BOND) 12 else 0 })
@@ -384,6 +397,8 @@ fun HoldingSheet(existing: HoldingEntity?, toast: ToastState, onClose: () -> Uni
               style = NiviType.caption, color = c.text2, modifier = Modifier.fillMaxWidth().pressable({ scheme = "" }).padding(vertical = Space.xs),
             )
             InputBox(query, { query = it.take(60) }, if (funds.isEmpty()) "Fund list needs internet once a day" else "Type part of the fund name")
+            val downloading by nav.downloading.collectAsState()
+            if (downloading && funds.isEmpty()) StoryLoader("Getting fund prices", Modifier.padding(vertical = Space.md))
             val matches = remember(query, funds) { Nav.search(funds.values, query) }
             matches.forEach { f ->
               Text(f.name, style = NiviType.body, color = c.text1, modifier = Modifier.fillMaxWidth()
@@ -452,11 +467,11 @@ fun HoldingPage(
   val v = Holdings.view(k, t, today, navOf(t, funds))
   var editPlan by rememberSaveable { mutableStateOf(false) }
   if (editPlan) PayoutPlanSheet(h, k, toast) { editPlan = false }
-  androidx.activity.compose.BackHandler(onBack = onClose)
+  androidx.activity.compose.BackHandler(enabled = com.nivi.app.ui.components.LocalTabActive.current, onBack = onClose)
   Column(Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding())) {
     Row(Modifier.fillMaxWidth().padding(end = Space.lg), verticalAlignment = Alignment.CenterVertically) {
       IconButton(Lucide.ArrowLeft, "Back to Money", onClose)
-      Text("Investments", style = NiviType.title, color = c.text1)
+      Text("Investments", style = NiviType.headline, color = c.text1, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
       Column(Modifier.padding(horizontal = Space.lg, vertical = Space.md).cardMorph(h.id, shared, scope).clip(RoundedCornerShape(Radius.card))
@@ -468,7 +483,7 @@ fun HoldingPage(
             Text(listOfNotNull(k.label, h.institution).joinToString(", "), style = NiviType.caption, color = c.text2)
           }
         }
-        Text(money(v.value), style = NiviType.hero, color = c.text1, modifier = Modifier.padding(top = Space.xl))
+        com.nivi.app.ui.components.RollingMoney(v.value, NiviType.hero, Modifier.padding(top = Space.xl), whole = false)
         Text("${money(v.invested)} put in, ${if (k == Kind.MF) "worth today" else "worth at maturity"}", style = NiviType.caption, color = c.text2)
         val next = v.next?.let { "Next ${money(it.interestPaise + it.principalPaise)} on ${it.date.format(dayFmt)}" }
           ?: v.nextSip?.let { "Next SIP on ${it.format(dayFmt)}" }
@@ -582,6 +597,7 @@ fun CasImportSheet(uri: android.net.Uri, holdings: List<HoldingEntity>, toast: T
   var password by remember { mutableStateOf("") }
   var problem by remember { mutableStateOf<String?>(null) }
   var busy by remember { mutableStateOf(false) }
+  var stage by remember { mutableStateOf("Reading your statement") }
   var found by remember { mutableStateOf<Pair<LocalDate, List<com.nivi.app.finance.Cas.Match>>?>(null) }
   val funds = holdings.filter { Kind.of(it.type) == Kind.MF }
   val byId = funds.associateBy { it.id }
@@ -597,12 +613,12 @@ fun CasImportSheet(uri: android.net.Uri, holdings: List<HoldingEntity>, toast: T
 
   fun read() {
     if (busy) return
-    busy = true; problem = null
+    busy = true; problem = null; stage = "Reading your statement"
     scope.launch {
       try {
         // Read the PDF first, so a wrong password shows at once instead of after the fund list download.
         val s = com.nivi.app.finance.Cas.parse(com.nivi.app.data.CasReader.text(context, uri, password))
-        if (s.funds.isNotEmpty()) app.nav.refresh()
+        if (s.funds.isNotEmpty()) { stage = "Getting fund prices"; app.nav.refresh() }
         val navFunds = app.nav.funds.value
         problem = when {
           s.funds.isEmpty() -> "No funds found. Ask CAMS or KFintech for the Detailed statement, not the Summary."
@@ -645,10 +661,9 @@ fun CasImportSheet(uri: android.net.Uri, holdings: List<HoldingEntity>, toast: T
     }
   }
 
-  ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.surface,
-    shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)) {
-    Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Space.lg).padding(bottom = Space.lg)) {
-      Text("Import from CAS", style = NiviType.title, color = c.text1)
+  com.nivi.app.ui.components.NiviSheet(onClose, rememberModalBottomSheetState(skipPartiallyExpanded = true)) { top, scroll ->
+    Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(scroll).padding(top = top).padding(horizontal = Space.lg).padding(bottom = Space.lg)) {
+      Text("Import from CAS", style = NiviType.sheetTitle, color = c.text1)
       val f = found
       if (f == null) {
         Text("Type the password you set when you asked CAMS or KFintech for the statement. It is not saved.",
@@ -657,6 +672,7 @@ fun CasImportSheet(uri: android.net.Uri, holdings: List<HoldingEntity>, toast: T
         problem?.let { Text(it, style = NiviType.caption, color = c.danger, modifier = Modifier.padding(top = Space.sm)) }
         Spacer(Modifier.height(Space.md))
         PrimaryButton(if (busy) "Reading" else "Read statement", { read() }, Modifier.fillMaxWidth(), enabled = password.isNotEmpty() && !busy, loading = busy)
+        if (busy) StoryLoader(stage, Modifier.padding(top = Space.lg))
       } else {
         val (asOf, matches) = f
         Text("Units on ${asOf.format(dayFmt)}", style = NiviType.caption, color = c.text2, modifier = Modifier.padding(top = Space.xs, bottom = Space.sm))
@@ -718,11 +734,10 @@ private fun PayoutPlanSheet(h: HoldingEntity, kind: Kind, toast: ToastState, onC
     confirmButton = { TextButton({ askDiscard = false; onClose() }) { Text("Discard", color = c.danger) } },
     dismissButton = { TextButton({ askDiscard = false; scope.launch { sheet.show() } }) { Text("Keep editing", color = c.brand) } },
   )
-  ModalBottomSheet({ if (dirty) askDiscard = true else onClose() }, sheetState = sheet, containerColor = c.surface,
-    shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)) {
+  com.nivi.app.ui.components.NiviSheet({ if (dirty) askDiscard = true else onClose() }, sheet) { top, scroll ->
     Box(Modifier.fillMaxWidth()) {
-      Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.lg)) {
-        Text("Payouts of ${h.name}", style = NiviType.title, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
+      Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(scroll).padding(top = top).padding(bottom = Space.lg)) {
+        Text("Payouts of ${h.name}", style = NiviType.sheetTitle, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
         Text("Set each date and amount the way your bond or deposit really pays. Leave interest empty and it is worked out from the principal still owed.",
           style = NiviType.caption, color = c.text2, modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.xs))
         // Sorted by date on screen too, so the auto interest reads top to bottom.

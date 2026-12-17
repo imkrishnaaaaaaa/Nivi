@@ -1,6 +1,8 @@
 package com.nivi.app.ui.screens
 
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.ScanLine
+import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.TriangleAlert
@@ -51,6 +53,7 @@ import com.nivi.app.ui.components.RCard
 import com.nivi.app.ui.components.SectionTitle
 import com.nivi.app.ui.components.money
 import com.nivi.app.ui.components.pressable
+import com.nivi.app.ui.shell.introEnter
 import com.nivi.app.ui.theme.Motion
 import com.nivi.app.ui.theme.Radius
 import com.nivi.app.ui.theme.NiviType
@@ -98,7 +101,7 @@ private class MonthStats(data: BookData) {
 }
 
 @Composable
-fun StatsScreen(data: BookData, onOpen: (ExpenseEntity) -> Unit, onSearch: () -> Unit, onAdd: () -> Unit, onMoney: () -> Unit, contentPadding: PaddingValues) {
+fun StatsScreen(data: BookData, onOpen: (ExpenseEntity) -> Unit, onSearch: () -> Unit, toCheck: Int, onReview: () -> Unit, onAdd: () -> Unit, onMoney: () -> Unit, contentPadding: PaddingValues) {
   val c = nivi
   val s = remember(data) { MonthStats(data) }
   val inOut = remember(data) { com.nivi.app.finance.InOut.months(data.expenses, YearMonth.now(zone), 6, zone) }
@@ -109,14 +112,28 @@ fun StatsScreen(data: BookData, onOpen: (ExpenseEntity) -> Unit, onSearch: () ->
       item { com.nivi.app.ui.components.Skeleton(200.dp, Modifier.padding(start = Space.lg, end = Space.lg, top = Space.xl)) }
       return@LazyColumn
     }
-    item { HeroCard(s, data.overallBudget, onAdd, onSearch, onMoney) }
+    // Captured payments waiting for a tap. Kept apart from the bell, which holds budget and score alerts.
+    if (toCheck > 0) item {
+      RCard(Modifier.padding(horizontal = Space.lg).padding(bottom = Space.md).fillMaxWidth(), onClick = onReview) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          com.nivi.app.ui.components.RoundIcon(Lucide.ScanLine, Modifier.padding(end = Space.md))
+          Column(Modifier.weight(1f)) {
+            Text("$toCheck ${if (toCheck == 1) "payment" else "payments"} to check", style = NiviType.bodyStrong, color = c.text1)
+            Text("Caught from SMS and payment apps", style = NiviType.caption, color = c.text2)
+          }
+          androidx.compose.material3.Icon(Lucide.ChevronRight, contentDescription = null, tint = c.text3)
+        }
+      }
+    }
+    // At app start the first blocks rise in one after another as the splash leaves. Later visits show them still.
+    item { Box(Modifier.introEnter(0, quick = true)) { HeroCard(s, data.overallBudget, onAdd, onSearch, onMoney) } }
     // Shown only once some income exists, so people who track spending alone see no empty card.
     if (inOut.any { it.inPaise > 0 }) {
-      item { SectionTitle("Money in and out", Modifier.padding(top = Space.lg)) }
+      item { SectionTitle("Money in and out", Modifier.introEnter(1, quick = true).padding(top = Space.lg)) }
       val ym = YearMonth.now(zone)
       val bySource = data.income.filter { YearMonth.from(it.spentAt.localDate()) == ym }
         .groupBy { data.category(it.categoryId)?.name ?: "Other" }.map { (n, v) -> n to v.sumOf { it.amount } }.sortedByDescending { it.second }
-      item { RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth()) { InOutCard(inOut, bySource) } }
+      item { RCard(Modifier.introEnter(1, quick = true).padding(horizontal = Space.lg).fillMaxWidth()) { InOutCard(inOut, bySource) } }
       val incomeRows = data.income.filter { YearMonth.from(it.spentAt.localDate()) == ym }
       item { Spacer(Modifier.height(Space.md)) }
       itemsIndexed(incomeRows, key = { _, e -> "in-" + e.id }) { i, e ->
@@ -127,8 +144,8 @@ fun StatsScreen(data: BookData, onOpen: (ExpenseEntity) -> Unit, onSearch: () ->
       if (data.loaded) item { EmptyNote("No expenses yet", "Open the Add tab to log your first one. It shows up here at once.") }
       return@LazyColumn
     }
-    item { SectionTitle("Pace", Modifier.padding(top = Space.lg)) }
-    item { RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth()) { PaceCard(s, data.overallBudget) } }
+    item { SectionTitle("Pace", Modifier.introEnter(2, quick = true).padding(top = Space.lg)) }
+    item { RCard(Modifier.introEnter(2, quick = true).padding(horizontal = Space.lg).fillMaxWidth()) { PaceCard(s, data.overallBudget) } }
     item { SectionTitle("Where it went", Modifier.padding(top = Space.lg)) }
     item {
       RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth()) {
@@ -291,12 +308,12 @@ private fun short(paise: Long): String {
 private fun InOutCard(months: List<com.nivi.app.finance.MonthInOut>, bySource: List<Pair<String, Long>>) {
   val c = nivi
   val m = months.last()
-  Row(Modifier.fillMaxWidth()) {
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
     listOf(Triple("In", "+" + money(m.inPaise), c.brand), Triple("Out", money(m.outPaise), c.text1),
       Triple("Saved", (if (m.saved < 0) "-" else "") + money(kotlin.math.abs(m.saved)), if (m.saved < 0) c.danger else c.text1)).forEach { (label, value, color) ->
       Column(Modifier.weight(1f)) {
         Text(label, style = NiviType.caption, color = c.text2)
-        Text(value, style = NiviType.money, color = color)
+        com.nivi.app.ui.theme.FitText(value, NiviType.money, color)
       }
     }
   }

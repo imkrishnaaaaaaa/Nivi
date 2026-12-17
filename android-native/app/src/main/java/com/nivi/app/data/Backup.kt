@@ -24,6 +24,10 @@ object Backup {
   private const val KEEP = 4
   private const val FOLDER = "Nivi"
   private val skip = setOf("android_metadata", "room_master_table", "sqlite_sequence")
+  // The file goes to the public Downloads folder. Captured SMS and app alerts stay on the phone only.
+  private val privateColumns = setOf("raw_text")
+
+  fun kept(column: String) = column !in privateColumns
 
   fun dump(db: AppDatabase): String {
     val sql = db.openHelper.readableDatabase
@@ -39,7 +43,7 @@ object Backup {
   }
 
   private fun row(c: Cursor) = buildJsonObject {
-    for (i in 0 until c.columnCount) put(c.getColumnName(i), when (c.getType(i)) {
+    for (i in 0 until c.columnCount) if (kept(c.getColumnName(i))) put(c.getColumnName(i), when (c.getType(i)) {
       Cursor.FIELD_TYPE_NULL -> JsonNull
       Cursor.FIELD_TYPE_INTEGER -> JsonPrimitive(c.getLong(i))
       Cursor.FIELD_TYPE_FLOAT -> JsonPrimitive(c.getDouble(i))

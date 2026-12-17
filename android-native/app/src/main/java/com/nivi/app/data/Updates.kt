@@ -12,7 +12,8 @@ import kotlinx.serialization.json.jsonObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class Release(val version: String, val apkUrl: String, val notes: String)
+/** helperVersion and helperUrl name the capture helper in the same release, when it has one. */
+data class Release(val version: String, val apkUrl: String, val notes: String, val helperVersion: String? = null, val helperUrl: String? = null)
 
 /** Finds a newer Nivi on the GitHub releases page. The app is installed from there, not from a store. */
 object Updates {
@@ -25,9 +26,14 @@ object Updates {
   fun parse(text: String): Release? {
     val o = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
     val tag = o.str("tag_name") ?: return null
-    val apk = (o["assets"] as? JsonArray).orEmpty().map { it.jsonObject }
-      .firstOrNull { it.str("name").orEmpty().endsWith(".apk") }?.str("browser_download_url") ?: return null
-    return Release(tag.removePrefix("v"), apk, notes(o.str("body").orEmpty()))
+    val assets = (o["assets"] as? JsonArray).orEmpty().map { it.jsonObject }
+    val helper = assets.firstOrNull { it.str("name").orEmpty().startsWith("Nivi-Capture") && it.str("name").orEmpty().endsWith(".apk") }
+    val apk = assets
+      // Releases also carry the capture helper, which must never be offered as the Nivi update.
+      .firstOrNull { val n = it.str("name").orEmpty(); n.endsWith(".apk") && !n.startsWith("Nivi-Capture") }
+      ?.str("browser_download_url") ?: return null
+    val helperVersion = helper?.str("name")?.let { version.find(it)?.value?.removePrefix("v") }
+    return Release(tag.removePrefix("v"), apk, notes(o.str("body").orEmpty()), helperVersion, helper?.str("browser_download_url"))
   }
 
   // GitHub's made-up notes end in a changelog link and name the author of each line. Only the change itself helps here.
@@ -52,7 +58,7 @@ object Updates {
 
   fun saved(ctx: Context): Release? = prefs(ctx).let { p ->
     val v = p.getString("version", null) ?: return null
-    Release(v, p.getString("apk", null) ?: return null, p.getString("notes", "")!!)
+    Release(v, p.getString("apk", null) ?: return null, p.getString("notes", "")!!, p.getString("helper_version", null), p.getString("helper_url", null))
   }
 
   fun checkedAt(ctx: Context): Long = prefs(ctx).getLong("checked_at", 0)
@@ -74,6 +80,7 @@ object Updates {
       prefs(ctx).edit().apply {
         putLong("checked_at", System.currentTimeMillis())
         if (r != null) putString("version", r.version).putString("apk", r.apkUrl).putString("notes", r.notes)
+          .putString("helper_version", r.helperVersion).putString("helper_url", r.helperUrl)
       }.apply()
       r
     } finally { c.disconnect() }

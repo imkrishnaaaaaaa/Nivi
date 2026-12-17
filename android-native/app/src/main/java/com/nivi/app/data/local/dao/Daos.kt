@@ -289,6 +289,54 @@ interface CaptureEventDao {
 
   @Query("SELECT * FROM capture_events WHERE sync_status IN ('LOCAL', 'PENDING', 'CONFLICT')")
   fun getUnsynced(): Flow<List<CaptureEventEntity>>
+
+  @Query("SELECT * FROM capture_events WHERE book_id = :bookId AND status = 'pending' ORDER BY created_at DESC")
+  fun pending(bookId: UUID): Flow<List<CaptureEventEntity>>
+
+  @Query("SELECT * FROM capture_events WHERE book_id = :bookId AND status = 'pending' AND created_at >= :since")
+  suspend fun pendingSince(bookId: UUID, since: Instant): List<CaptureEventEntity>
+
+  @Query("SELECT * FROM capture_events WHERE book_id = :bookId AND sync_status != 'SYNCED'")
+  suspend fun unsent(bookId: UUID): List<CaptureEventEntity>
+
+  // Only when nothing changed since the upload started, like expenses.
+  @Query("UPDATE capture_events SET sync_status = 'SYNCED' WHERE id = :id AND status = :status AND parsed = :parsed")
+  suspend fun markSynced(id: UUID, status: String, parsed: String)
+
+  @Query("SELECT id FROM capture_events WHERE book_id = :bookId AND sync_status != 'SYNCED'")
+  suspend fun unsentIds(bookId: UUID): List<UUID>
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun upsert(events: List<CaptureEventEntity>)
+
+  @Query("SELECT id, raw_text FROM capture_events WHERE id IN (:ids)")
+  suspend fun rawTexts(ids: List<UUID>): List<IdRaw>
+}
+
+data class IdRaw(val id: UUID, @androidx.room.ColumnInfo(name = "raw_text") val rawText: String)
+
+@Dao
+interface CaptureRuleDao {
+  @Query("SELECT * FROM merchant_rules WHERE book_id = :bookId")
+  suspend fun rules(bookId: UUID): List<MerchantRuleEntity>
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun upsertRules(rules: List<MerchantRuleEntity>)
+
+  @Query("UPDATE merchant_rules SET sync_status = 'SYNCED' WHERE id = :id AND updated_at = :at")
+  suspend fun ruleSynced(id: UUID, at: Instant)
+
+  @Query("SELECT * FROM capture_sources WHERE book_id = :bookId")
+  fun sources(bookId: UUID): Flow<List<CaptureSourceEntity>>
+
+  @Query("SELECT * FROM capture_sources WHERE book_id = :bookId")
+  suspend fun sourcesNow(bookId: UUID): List<CaptureSourceEntity>
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun upsertSources(sources: List<CaptureSourceEntity>)
+
+  @Query("UPDATE capture_sources SET sync_status = 'SYNCED' WHERE id = :id AND updated_at = :at")
+  suspend fun sourceSynced(id: UUID, at: Instant)
 }
 
 @Dao

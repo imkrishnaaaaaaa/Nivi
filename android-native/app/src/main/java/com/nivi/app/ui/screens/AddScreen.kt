@@ -88,6 +88,12 @@ fun cleanAmount(new: String, old: String): String = if (Regex("^\\d{0,7}(\\.\\d{
 
 fun toPaise(text: String): Long = text.toBigDecimalOrNull()?.movePointRight(2)?.toLong() ?: 0L
 
+/** Paise as text a field can show and give back unchanged: 4000050 is "40000.5", 4000000 is "40000". */
+fun amountText(paise: Long?): String = paise?.let { java.math.BigDecimal.valueOf(it, 2).stripTrailingZeros().toPlainString() } ?: ""
+
+/** A typed limit in paise. Empty or zero means no limit. */
+fun limitPaise(text: String): Long? = toPaise(text).takeIf { it > 0 }
+
 @Composable
 fun AddScreen(data: BookData, toast: ToastState, contentPadding: PaddingValues, onAddAccount: () -> Unit) {
   val c = nivi
@@ -205,7 +211,7 @@ fun AddScreen(data: BookData, toast: ToastState, contentPadding: PaddingValues, 
         ChipRail(listOf("Add the usual income sources"), { false }, { if (addingSources) "Adding…" else it }, {
           if (!addingSources) { addingSources = true; scope.safeLaunch(toast, finally = { addingSources = false }) { f.addIncomeDefaults() } }
         })
-      } else ChipRail(cats, { it.id == cat }, { it.name }, { cat = it.id; src = null })
+      } else com.nivi.app.ui.components.TileRail(cats, { it.id == cat }, { it.name }, { cat = it.id; src = null })
       if (!income && sources.isNotEmpty()) {
         FieldLabel("Subcategory")
         ChipRail(sources, { it.id == src }, { it.name }, { src = if (src == it.id) null else it.id })
@@ -222,8 +228,8 @@ fun AddScreen(data: BookData, toast: ToastState, contentPadding: PaddingValues, 
       ChipRail(tagChoices, { it in tags }, { it }, { t -> tags = if (t in tags) tags - t else tags + t })
       }
       Box(Modifier.padding(Space.lg).fillMaxWidth().clip(RoundedCornerShape(Radius.control)).background(c.surface).padding(Space.lg)) {
-        if (note.isEmpty()) Text("Add a note. #word also adds a tag", style = NiviType.body, color = c.text3)
-        BasicTextField(note, { note = it }, textStyle = NiviType.body.copy(color = c.text1), cursorBrush = SolidColor(c.brand), modifier = Modifier.fillMaxWidth())
+        BasicTextField(note, { note = it }, textStyle = NiviType.body.copy(color = c.text1), cursorBrush = SolidColor(c.brand), modifier = Modifier.fillMaxWidth(),
+          decorationBox = { field -> Box { if (note.isEmpty()) Text("Add a note. #word also adds a tag", style = NiviType.body, color = c.text3); field() } })
       }
       // Room under the floating time pill, so the note can scroll clear of it.
       Spacer(Modifier.height(Space.xxxl))

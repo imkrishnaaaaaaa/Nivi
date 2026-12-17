@@ -15,6 +15,9 @@ import com.composables.icons.lucide.LogOut
 import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.Download
 import com.composables.icons.lucide.Info
+import com.composables.icons.lucide.ScanLine
+import com.composables.icons.lucide.ChevronDown
+import com.composables.icons.lucide.ChevronUp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import com.nivi.app.ui.components.RoundIcon
@@ -167,6 +170,9 @@ fun SettingsScreen(session: Session, data: BookData, theme: ThemeMode, onTheme: 
       }, edge = 0.dp)
     }
 
+    FieldLabel("Auto-capture")
+    AutoCaptureCard()
+
     FieldLabel("Your data")
     // Backup is saved once a week on its own. The file is the escape hatch if the server data is ever lost.
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -305,10 +311,9 @@ fun SettingsScreen(session: Session, data: BookData, theme: ThemeMode, onTheme: 
 @Composable
 internal fun Sheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
   val c = nivi
-  ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.surface,
-    shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)) {
-    Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.lg)) {
-      Text(title, style = NiviType.title, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
+  com.nivi.app.ui.components.NiviSheet(onClose, rememberModalBottomSheetState(skipPartiallyExpanded = true)) { top, scroll ->
+    Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(scroll).padding(top = top).padding(bottom = Space.lg)) {
+      Text(title, style = NiviType.sheetTitle, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
       content()
     }
   }
@@ -318,13 +323,13 @@ internal fun Sheet(title: String, onClose: () -> Unit, content: @Composable () -
 private fun BudgetsSheet(data: BookData, toast: ToastState, ensureNotify: () -> Unit, onClose: () -> Unit) {
   val f = NiviApplication.instance.container.finance
   val scope = rememberCoroutineScope()
-  fun rupees(p: Long?) = p?.let { (it / 100).toString() } ?: ""
-  val drafts = remember { mutableStateMapOf<UUID?, String>().apply { put(null, rupees(data.overallBudget)); data.budgets.forEach { put(it.categoryId, rupees(it.monthlyLimit)) } } }
+  // Paise are kept, so a limit set on the web with paise is saved back unchanged.
+  val drafts = remember { mutableStateMapOf<UUID?, String>().apply { put(null, amountText(data.overallBudget)); data.budgets.forEach { put(it.categoryId, amountText(it.monthlyLimit)) } } }
   var threshold by remember { mutableStateOf(data.budgets.firstOrNull()?.alertThresholdPct ?: 80) }
   var busy by remember { mutableStateOf(false) }
   Sheet("Budgets", onClose) {
     FieldLabel("Monthly limit for everything")
-    InputBox(drafts[null] ?: "", { drafts[null] = it.filter(Char::isDigit) }, "Like 40000", Modifier.padding(horizontal = Space.lg), number = true)
+    InputBox(drafts[null] ?: "", { drafts[null] = cleanAmount(it, drafts[null] ?: "") }, "Like 40000", Modifier.padding(horizontal = Space.lg), number = true)
     FieldLabel("Alert me at")
     ChipRail(listOf(50, 70, 80, 90), { it == threshold }, { "$it%" }, { threshold = it })
     FieldLabel("Per category, leave empty for no limit")
@@ -332,7 +337,7 @@ private fun BudgetsSheet(data: BookData, toast: ToastState, ensureNotify: () -> 
       data.categories.forEach { cat ->
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(cat.name, style = NiviType.body, color = nivi.text1, modifier = Modifier.weight(1f))
-          InputBox(drafts[cat.id] ?: "", { drafts[cat.id] = it.filter(Char::isDigit) }, "No limit", Modifier.weight(1f), number = true)
+          InputBox(drafts[cat.id] ?: "", { drafts[cat.id] = cleanAmount(it, drafts[cat.id] ?: "") }, "No limit", Modifier.weight(1f), number = true)
         }
       }
       Spacer(Modifier.height(Space.sm))
@@ -341,7 +346,7 @@ private fun BudgetsSheet(data: BookData, toast: ToastState, ensureNotify: () -> 
         busy = true
         ensureNotify()
         scope.launch {
-          runCatching { f.saveBudgets(drafts.mapValues { it.value.toLongOrNull()?.times(100) }, threshold) }
+          runCatching { f.saveBudgets(drafts.mapValues { limitPaise(it.value) }, threshold) }
             .onSuccess { toast.show("Budgets saved"); onClose() }.onFailure { busy = false; toast.show(it.message ?: "Save failed") }
         }
       })
@@ -387,7 +392,8 @@ private fun AutopaySheet(data: BookData, toast: ToastState, onClose: () -> Unit)
     Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
       InputBox(name, { name = it }, "Name, like Rent")
       Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-        InputBox(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' } }, "Amount", Modifier.weight(1f), number = true)
+        // The keypad rule: 7 rupee digits and 2 paise digits, so "1.999" or a huge number never gets in.
+        InputBox(amount, { amount = cleanAmount(it, amount) }, "Amount", Modifier.weight(1f), number = true)
         InputBox(day, { day = it.filter(Char::isDigit).take(2) }, "Day", Modifier.weight(1f), number = true)
       }
     }
@@ -465,5 +471,99 @@ private fun UpdateCard(r: com.nivi.app.data.Release, onDownload: () -> Unit) {
     ) { Text("Download update", style = NiviType.bodyStrong, color = from) }
     Text("Android installs it over this app. Your data stays.", style = NiviType.caption, color = white,
       modifier = Modifier.padding(top = Space.sm).fillMaxWidth(), textAlign = TextAlign.Center)
+  }
+}
+
+/**
+ * Captured payments need the separate Nivi Capture app (PRD_PLAN.md 13.4). This shows whether it works,
+ * the steps this phone still needs, and which apps it watches. Steps come from the phone itself.
+ */
+@Composable
+private fun AutoCaptureCard() {
+  val c = nivi
+  val context = androidx.compose.ui.platform.LocalContext.current
+  val scope = rememberCoroutineScope()
+  val captures = NiviApplication.instance.container.captures
+  var helper by remember { mutableStateOf(com.nivi.app.capture.Helper.status(context)) }
+  // Coming back from the helper or from system settings is when something changed, so read again then.
+  androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+    helper = com.nivi.app.capture.Helper.status(context)
+    // A helper installed again starts with every app on, so it gets this book's switches back.
+    if (helper.readable) scope.launch { captures.pushWatchList() }
+    onPauseOrDispose { }
+  }
+  val steps = com.nivi.app.capture.SetupSteps.steps(android.os.Build.MANUFACTURER, android.os.Build.VERSION.SDK_INT, helper)
+  val release = remember { com.nivi.app.data.Updates.saved(context) }
+  val day = 24 * 60 * 60 * 1000L
+  val quietDays = if (helper.lastSaved > 0) ((System.currentTimeMillis() - helper.lastSaved) / day).toInt() else 0
+  fun open(url: String) = runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+
+  RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth()) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      RoundIcon(Lucide.ScanLine, Modifier.padding(end = Space.md))
+      Column(Modifier.weight(1f)) {
+        Text("Payments from SMS and apps", style = NiviType.bodyStrong, color = c.text1)
+        Text(when {
+          !helper.installed -> "Needs the Nivi Capture app. The steps are below."
+          !helper.readable -> "Nivi Capture can not talk to this Nivi."
+          steps.isNotEmpty() -> "Almost ready. ${steps.size} ${if (steps.size == 1) "step" else "steps"} left."
+          helper.lastSaved == 0L -> "On. Nothing caught yet."
+          else -> "On. Last payment caught " + android.text.format.DateUtils.getRelativeTimeSpanString(helper.lastSaved) + "."
+        }, style = NiviType.caption, color = c.text2)
+      }
+    }
+    // A phone that stops background apps can quietly stop the helper. Days of silence are the only sign.
+    if (steps.isEmpty() && quietDays >= 3) Text(
+      "Nothing caught for $quietDays days. If you paid since, a battery setting may have stopped Nivi Capture. Set its battery use to \"No restrictions\".",
+      style = NiviType.caption, color = c.warning, modifier = Modifier.padding(top = Space.md),
+    )
+    steps.forEachIndexed { i, step ->
+      Row(Modifier.padding(top = Space.md)) {
+        Text("${i + 1}.", style = NiviType.bodyStrong, color = c.text2, modifier = Modifier.padding(end = Space.sm))
+        Text(step, style = NiviType.body, color = c.text1)
+      }
+    }
+    val newer = helper.installed && release?.helperVersion != null &&
+      com.nivi.app.data.Updates.isNewer(release.helperVersion, helper.version ?: "0.0.0")
+    if (newer) Text("Nivi Capture ${release!!.helperVersion} is out. Install it over this one.", style = NiviType.caption, color = c.text2, modifier = Modifier.padding(top = Space.md))
+    val url = release?.helperUrl
+    Row(Modifier.padding(top = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+      if ((!helper.installed || newer) && url != null) PrimaryButton("Get Nivi Capture", { open(url) }, Modifier.weight(1f))
+      if (helper.installed) com.nivi.app.ui.components.SecondaryButton("Open Nivi Capture", {
+        context.packageManager.getLaunchIntentForPackage(com.nivi.app.capture.Helper.PACKAGE)?.let(context::startActivity)
+      }, Modifier.weight(1f))
+    }
+    if (!helper.installed && url == null) Text("The download link shows here after Nivi checks for updates in About.",
+      style = NiviType.caption, color = c.text3, modifier = Modifier.padding(top = Space.sm))
+
+    // The switches live in Nivi, so the helper never needs an update to watch a new app.
+    val flow = remember { captures.sources() }
+    val sources by flow.collectAsStateWithLifecycle(emptyList())
+    val on = sources.filter { it.channel == "notification" }.associate { it.pattern to it.enabled }
+    val apps = com.nivi.app.capture.PaymentApps.all
+    var showApps by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(top = Space.md).pressable({ showApps = !showApps }).padding(vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+      Column(Modifier.weight(1f)) {
+        Text("Apps to watch", style = NiviType.bodyStrong, color = c.text1)
+        Text("${apps.count { on[it.first] ?: true }} of ${apps.size} on", style = NiviType.caption, color = c.text2)
+      }
+      androidx.compose.material3.Icon(if (showApps) Lucide.ChevronUp else Lucide.ChevronDown, contentDescription = if (showApps) "Hide apps" else "Show apps", tint = c.text3)
+    }
+    if (showApps) apps.forEach { (pkg, name) ->
+      val enabled = on[pkg] ?: true
+      Row(
+        Modifier.fillMaxWidth().pressable({ scope.launch { captures.setWatched(pkg, !enabled) } }, role = androidx.compose.ui.semantics.Role.Switch).padding(vertical = Space.xs),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(name, style = NiviType.body, color = c.text1, modifier = Modifier.weight(1f))
+        androidx.compose.material3.Switch(
+          enabled, null,
+          colors = androidx.compose.material3.SwitchDefaults.colors(
+            checkedTrackColor = c.brand, checkedThumbColor = c.onBrand, checkedBorderColor = c.brand,
+            uncheckedTrackColor = c.surface3, uncheckedThumbColor = c.text2, uncheckedBorderColor = c.lineStrong,
+          ),
+        )
+      }
+    }
   }
 }

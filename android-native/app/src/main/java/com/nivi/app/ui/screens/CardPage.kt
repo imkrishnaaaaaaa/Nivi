@@ -142,14 +142,14 @@ fun CardsPage(
   val today = LocalDate.now(zone)
   val pager = rememberPagerState(initialPage = cards.indexOfFirst { it.id == startId }.coerceAtLeast(0)) { cards.size }
   val co = rememberCoroutineScope()
-  BackHandler(onBack = onClose)
+  BackHandler(enabled = com.nivi.app.ui.components.LocalTabActive.current, onBack = onClose)
   val front = cards[pager.currentPage.coerceIn(0, cards.lastIndex)]
   val glow by animateColorAsState(bankColor(front.name, front.bankName) ?: c.chartFrom, tween(Motion.PAGE + 200), label = "glow")
 
   Column(Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding())) {
     Row(Modifier.fillMaxWidth().padding(end = Space.lg), verticalAlignment = Alignment.CenterVertically) {
       IconButton(Lucide.ArrowLeft, "Back to Money", onClose)
-      Text("Credit cards", style = NiviType.title, color = c.text1)
+      Text("Credit cards", style = NiviType.headline, color = c.text1, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
     if (cards.size > 1) LazyRow(contentPadding = PaddingValues(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
       itemsIndexed(cards, key = { _, k -> k.id }) { i, k ->
@@ -199,7 +199,10 @@ private fun CardDetails(
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
     RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth()) {
       Text("This cycle", style = NiviType.caption, color = c.text2)
-      Text(money(used) + (card.creditLimit?.let { " of ${money(it, whole = true)}" } ?: ""), style = NiviType.title, color = c.text1)
+      Row {
+        com.nivi.app.ui.components.RollingMoney(used, NiviType.title, whole = false)
+        card.creditLimit?.let { Text(" of ${money(it, whole = true)}", style = NiviType.title, color = c.text1) }
+      }
       card.creditLimit?.takeIf { it > 0 }?.let { limit ->
         val pctUsed = (used * 100 / limit).toInt()
         // Bureaus read under 30 percent use as healthy. Above it the line turns bold with an icon instead of red.

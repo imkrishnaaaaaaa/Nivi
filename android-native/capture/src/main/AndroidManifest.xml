@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Only apps signed with the same key as this one (Nivi) can read what it captured. -->
+    <permission
+        android:name="com.nivi.permission.READ_CAPTURES"
+        android:protectionLevel="signature" />
+    <!-- Declaring a permission does not grant it. The helper must hold it too, because Nivi only accepts
+         the "new message" signal from an app that holds it. -->
+    <uses-permission android:name="com.nivi.permission.READ_CAPTURES" />
+
+    <!-- This permission is the reason the helper is a separate app: Nivi itself must never ask for it. -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <!-- Phones without a SIM, and tablets, can still install it and catch notifications. -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+
+    <!-- The "new message" signal goes only to Nivi, which Android 11 and newer must be allowed to see. -->
+    <queries>
+        <package android:name="com.nivi.app" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Helper">
+
+        <activity
+            android:name=".StatusActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Only the system may send SMS_RECEIVED, which BROADCAST_SMS guarantees. -->
+        <receiver
+            android:name=".SmsCaptureReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".NotificationCaptureService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <provider
+            android:name=".CaptureProvider"
+            android:authorities="com.nivi.capture.provider"
+            android:exported="true"
+            android:readPermission="com.nivi.permission.READ_CAPTURES"
+            android:writePermission="com.nivi.permission.READ_CAPTURES" />
+    </application>
+</manifest>

@@ -30,6 +30,13 @@ class InOutTest {
     assertEquals(40, m.rate)
   }
 
+  // A friend paying back is money in, but not earnings, so the savings rate does not jump.
+  @Test fun paidBackIsNotIncome() {
+    val back = row(50_000, TransactionType.INCOME).copy(tags = listOf("paidback"))
+    val m = InOut.months(listOf(row(5_000_000, TransactionType.INCOME), back), nov, 6, zone).last()
+    assertEquals(5_000_000, m.inPaise)
+  }
+
   @Test fun transfersCountNowhere() {
     val m = InOut.months(listOf(row(900_000, TransactionType.TRANSFER)), nov, 6, zone).last()
     assertEquals(0, m.inPaise)

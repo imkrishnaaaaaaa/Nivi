@@ -33,6 +33,29 @@ class UpdatesTest {
     assertEquals("https://github.com/imkrishnaaaaaaa/Nivi/releases/download/v1.0.0/app-release.apk", r.apkUrl)
   }
 
+  // Releases also carry the capture helper. It must never be offered as the Nivi update, even when it is listed first.
+  @Test fun skipsTheCaptureHelperApk() {
+    val both = live.replace("v1.0.0", "v1.0.5").replace(
+      "\"assets\": [",
+      "\"assets\": [ {\"name\": \"Nivi-Capture-v1.0.0.apk\", \"browser_download_url\": \"https://x/Nivi-Capture-v1.0.0.apk\"},",
+    ).replace("app-release.apk", "Nivi-v1.0.5.apk")
+    assertEquals("https://github.com/imkrishnaaaaaaa/Nivi/releases/download/v1.0.5/Nivi-v1.0.5.apk", Updates.parse(both)!!.apkUrl)
+  }
+
+  @Test fun readsTheHelperVersionAndLink() {
+    val both = live.replace("\"assets\": [",
+      "\"assets\": [ {\"name\": \"Nivi-Capture-v1.2.0.apk\", \"browser_download_url\": \"https://x/Nivi-Capture-v1.2.0.apk\"},")
+    val r = Updates.parse(both)!!
+    assertEquals("1.2.0", r.helperVersion)
+    assertEquals("https://x/Nivi-Capture-v1.2.0.apk", r.helperUrl)
+    assertNull(Updates.parse(live)!!.helperVersion)
+  }
+
+  @Test fun releaseWithOnlyTheHelperIsIgnored() {
+    val helperOnly = live.replace("app-release.apk", "Nivi-Capture-v1.0.0.apk")
+    assertNull(Updates.parse(helperOnly))
+  }
+
   @Test fun changelogLinkAloneGivesNoNotes() {
     assertEquals("", Updates.parse(live)!!.notes)
   }

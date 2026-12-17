@@ -211,6 +211,9 @@ data class ExpenseEntity(
   @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.LOCAL,
   // A move (type TRANSFER) goes from accountId to this account.
   @ColumnInfo(name = "to_account_id") val toAccountId: UUID? = null,
+  // Set when the row was confirmed from a captured SMS or app alert.
+  @ColumnInfo(name = "capture_event_id") val captureEventId: UUID? = null,
+  @ColumnInfo(name = "needs_review", defaultValue = "0") val needsReview: Boolean = false,
 ) {
   constructor() : this(UUID.randomUUID(), UUID.randomUUID(), 0L, TransactionType.EXPENSE, UUID.randomUUID(), null, null, null, "", emptyList(), Clock.System.now(), Clock.System.now(), Clock.System.now(), null)
 }
@@ -334,8 +337,9 @@ data class NotificationEntity(
 data class CaptureEventEntity(
   @PrimaryKey val id: UUID,
   @ColumnInfo(name = "book_id") val bookId: UUID,
+  // Stays on the phone. Sync and the backup file both leave it out.
   @ColumnInfo(name = "raw_text") val rawText: String,
-  val source: String,
+  val channel: String,
   val sender: String?,
   val parsed: String,
   val confidence: Float,
@@ -343,7 +347,9 @@ data class CaptureEventEntity(
   @ColumnInfo(name = "dedup_hash") val dedupHash: String,
   @ColumnInfo(name = "created_at") val createdAt: Instant,
   @ColumnInfo(name = "reviewed_at") val reviewedAt: Instant?,
-  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.LOCAL
+  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.LOCAL,
+  // The answer when a draft asked, like "Paid back".
+  @ColumnInfo(defaultValue = "") val note: String = "",
 ) {
   constructor() : this(UUID.randomUUID(), UUID.randomUUID(), "", "manual", null, "{}", 0f, "pending", "", Clock.System.now(), null)
 }

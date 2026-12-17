@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -81,6 +82,7 @@ import com.nivi.app.ui.screens.InboxScreen
 import com.nivi.app.ui.screens.MoneyScreen
 import com.nivi.app.ui.screens.ScoreSheet
 import com.nivi.app.ui.screens.SearchScreen
+import com.nivi.app.ui.screens.ReviewScreen
 import com.nivi.app.ui.screens.SettingsScreen
 import com.nivi.app.ui.screens.StatsScreen
 import com.nivi.app.ui.screens.rememberBookData
@@ -95,7 +97,7 @@ private data class Tab(val label: String, val icon: ImageVector)
 // Add sits in the middle so the most used action stays under the thumb. Khata and Ask AI join only once they exist.
 private val TABS = listOf(Tab("Home", Lucide.House), Tab("Add", Lucide.CirclePlus), Tab("Money", Lucide.Wallet))
 private const val ADD_TAB = 1
-private enum class Overlay { SETTINGS, INBOX, SEARCH }
+private enum class Overlay { SETTINGS, INBOX, SEARCH, REVIEW }
 
 /** A full screen panel over the pages. It takes every touch, so a tap on its empty space never reaches the page below. */
 @Composable
@@ -113,9 +115,14 @@ fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
   val money = NiviApplication.instance.container.money
   val data = rememberBookData(session.bookId)
   val pager = rememberPagerState { TABS.size }
+  val still = com.nivi.app.ui.theme.reducedMotion()
   val scope = rememberCoroutineScope()
   val toast = remember { ToastState() }
   var editing by remember { mutableStateOf<ExpenseEntity?>(null) }
+  // Set when the sheet checks a captured payment instead of editing a saved row.
+  var editingDraft by remember { mutableStateOf<com.nivi.app.capture.Draft?>(null) }
+  val pendingFlow = remember(session.bookId) { NiviApplication.instance.container.captures.pending() }
+  val pendingDrafts by pendingFlow.collectAsStateWithLifecycle(emptyList())
   // Wrapped so "new account" (null inside) is different from "sheet closed" (null outside).
   var account by remember { mutableStateOf<Pair<AccountEntity?, Unit>?>(null) }
   // Same wrapping as account: Pair(null, Unit) means a new score, null means closed.
@@ -127,7 +134,7 @@ fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
   val notesFlow = remember(session.bookId) { money.notes() }
   val notes by notesFlow.collectAsStateWithLifecycle(emptyList())
   val unread = notes.count { it.readAt == null }
-  val open: (ExpenseEntity) -> Unit = { editing = it }
+  val open: (ExpenseEntity) -> Unit = { editing = it; editingDraft = null }
   // Reads the bank logos saved on the phone, then fetches missing ones from the private bucket.
   LaunchedEffect(Unit) { NiviApplication.instance.container.logos.refresh() }
   val glass = remember { HazeState() }
@@ -145,25 +152,37 @@ fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
     Box(Modifier.fillMaxSize().then(if (overlay != null) Modifier.clearAndSetSemantics {} else Modifier)) {
       HorizontalPager(pager, Modifier.fillMaxSize().hazeSource(glass), beyondViewportPageCount = 1) { page ->
         val pad = PaddingValues(top = headerHeight, bottom = navHeight + Space.lg)
-        when (page) {
-          1 -> AddScreen(data, toast, pad) { account = null to Unit }
-          2 -> MoneyScreen(data, pad, { account = it to Unit }, { score = it to Unit }, toast, open)
-          else -> {
-            val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
-            PullToRefreshBox(
-              isRefreshing = sync is SyncState.Running,
-              onRefresh = { scope.launch { toast.during("Syncing…", "Synced") { f.syncOrThrow() } } },
-              state = pull,
-              // The spinner starts below the header, not hidden under it.
-              indicator = {
-                androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(pull, sync is SyncState.Running,
-                  Modifier.align(Alignment.TopCenter).padding(top = headerHeight))
-              },
-            ) {
-              StatsScreen(data, open, { overlay = Overlay.SEARCH },
-                { scope.launch { pager.animateScrollToPage(ADD_TAB, animationSpec = Motion.pill()) } },
-                { scope.launch { pager.animateScrollToPage(2, animationSpec = Motion.pill()) } }, pad)
+        // Swiping or tapping to another tab: the page leaving shrinks a little and fades, the one arriving fades in.
+        // Read in the draw phase, so the swipe never recomposes the pages.
+        Box(Modifier.graphicsLayer {
+          if (still) return@graphicsLayer
+          val away = kotlin.math.abs(pager.currentPage - page + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+          alpha = 1f - 0.5f * away
+          scaleX = 1f - 0.06f * away
+          scaleY = scaleX
+        }) {
+          androidx.compose.runtime.CompositionLocalProvider(com.nivi.app.ui.components.LocalTabActive provides (pager.currentPage == page)) {
+          when (page) {
+            1 -> AddScreen(data, toast, pad) { account = null to Unit }
+            2 -> MoneyScreen(data, pad, { account = it to Unit }, { score = it to Unit }, toast, open)
+            else -> {
+              val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+              PullToRefreshBox(
+                isRefreshing = sync is SyncState.Running,
+                onRefresh = { scope.launch { toast.during("Syncing…", "Synced") { f.syncOrThrow() } } },
+                state = pull,
+                // The spinner starts below the header, not hidden under it.
+                indicator = {
+                  androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(pull, sync is SyncState.Running,
+                    Modifier.align(Alignment.TopCenter).padding(top = headerHeight))
+                },
+              ) {
+                StatsScreen(data, open, { overlay = Overlay.SEARCH }, pendingDrafts.size, { overlay = Overlay.REVIEW },
+                  { scope.launch { pager.animateScrollToPage(ADD_TAB, animationSpec = Motion.pill()) } },
+                  { scope.launch { pager.animateScrollToPage(2, animationSpec = Motion.pill()) } }, pad)
+              }
             }
+          }
           }
         }
       }
@@ -197,6 +216,11 @@ fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
       exit = slideOutVertically(tween(Motion.SMALL)) { it / 6 } + fadeOut(tween(Motion.SMALL)),
     ) { Panel { SearchScreen(data, open) { overlay = null } } }
     AnimatedVisibility(
+      overlay == Overlay.REVIEW,
+      enter = slideInVertically(tween(Motion.PAGE, easing = Motion.EaseOut)) { it / 6 } + fadeIn(tween(Motion.SMALL)),
+      exit = slideOutVertically(tween(Motion.SMALL)) { it / 6 } + fadeOut(tween(Motion.SMALL)),
+    ) { Panel { ReviewScreen(data, toast, { e, d -> editing = e; editingDraft = d }) { overlay = null } } }
+    AnimatedVisibility(
       overlay == Overlay.SETTINGS || overlay == Overlay.INBOX,
       enter = slideInHorizontally(tween(Motion.PAGE, easing = Motion.EaseOut)) { it },
       exit = slideOutHorizontally(tween(Motion.SMALL)) { it },
@@ -210,7 +234,7 @@ fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
     // Last in the box so the capsule shows above Settings, Search and the bell list too.
     ToastHost(toast, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = Space.sm))
   }
-  editing?.let { e -> ExpenseSheet(e, data, toast) { editing = null } }
+  editing?.let { e -> ExpenseSheet(e, data, toast, editingDraft) { editing = null; editingDraft = null } }
   account?.let { (a, _) -> AccountSheet(a, toast) { account = null } }
   score?.let { (s, _) -> ScoreSheet(s, toast) { score = null } }
   }

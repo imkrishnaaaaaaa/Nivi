@@ -180,6 +180,9 @@ class FinanceRepository(
       dao.upsertBooks(listOf(BookEntity(bookId, userId, "Personal", now, now, null, SyncStatus.SYNCED)))
       // Accounts go up before expenses, because expenses point at them.
       money.sync(bookId)
+      // Captures go up before expenses, because a confirmed expense points at its capture on the server.
+      val captureSync = com.nivi.app.capture.CaptureSync(db, api)
+      val failedCaptures = captureSync.push(bookId)
       val failed = pushPending()
       val b = "book_id=eq.$bookId"
       val cats = api.select("categories", "select=*&$b").map { it.jsonObject }.map {
@@ -217,8 +220,14 @@ class FinanceRepository(
       // Children before parents: stale expenses are gone, so unused categories can go now.
       dao.pruneCategories(bookId, cats.map { it.id }); dao.pruneSources(bookId, srcs.map { it.id })
       dao.pruneModes(bookId, modes.map { it.id }); dao.pruneBudgets(bookId, buds.map { it.id })
-      _sync.value = if (failed == 0) SyncState.Done(System.currentTimeMillis())
-        else SyncState.Failed("$failed ${if (failed == 1) "expense" else "expenses"} could not upload")
+      captureSync.pull(bookId)
+      // The helper watches the apps this book has switched on.
+      runCatching { com.nivi.app.NiviApplication.instance.container.captures.pushWatchList() }
+      _sync.value = when {
+        failed > 0 -> SyncState.Failed("$failed ${if (failed == 1) "expense" else "expenses"} could not upload")
+        failedCaptures > 0 -> SyncState.Failed("$failedCaptures captured ${if (failedCaptures == 1) "payment" else "payments"} could not upload")
+        else -> SyncState.Done(System.currentTimeMillis())
+      }
     } catch (e: SessionExpiredException) {
       // Keep every row. The sign-in screen shows why, and the same user gets them back after signing in.
       store.lastUserId = store.session.value?.userId
@@ -251,7 +260,7 @@ class FinanceRepository(
   suspend fun saveExpense(
     id: UUID? = null, amountPaise: Long, categoryId: UUID, sourceId: UUID?, modeId: UUID?,
     notes: String, spentAt: Instant, accountId: UUID? = null, extraTags: Collection<String> = emptyList(),
-    type: TransactionType = TransactionType.EXPENSE, toAccountId: UUID? = null,
+    type: TransactionType = TransactionType.EXPENSE, toAccountId: UUID? = null, captureEventId: UUID? = null,
   ): UUID {
     val bookId = book() ?: error("No book")
     val now = Clock.System.now()
@@ -261,7 +270,7 @@ class FinanceRepository(
       categoryId = categoryId, sourceId = sourceId, paymentModeId = modeId, accountId = accountId,
       notes = notes.trim(), tags = com.nivi.app.finance.Catalog.mergeTags(tagsFrom(notes), extraTags), spentAt = spentAt,
       createdAt = old?.createdAt ?: now, updatedAt = now, deletedAt = null, syncStatus = SyncStatus.PENDING,
-      toAccountId = toAccountId,
+      toAccountId = toAccountId, captureEventId = captureEventId ?: old?.captureEventId, needsReview = old?.needsReview ?: false,
     )
     val before = dao.expenses(bookId).first()
     dao.upsertExpenses(listOf(e))
@@ -311,7 +320,7 @@ class FinanceRepository(
    * never reused, so a spending category called "Move" can never collect moves. Names are unique per book,
    * so that case gets a longer name.
    */
-  private suspend fun ensureCategory(name: String, kind: String): UUID {
+  suspend fun ensureCategory(name: String, kind: String): UUID {
     val b = book() ?: error("No book")
     val all = dao.categories(b).first()
     all.firstOrNull { it.kind == kind && (kind == "transfer" || it.name.equals(name, ignoreCase = true)) }?.let { return it.id }
@@ -321,8 +330,8 @@ class FinanceRepository(
   }
 
   /** Money between two of the owner's own accounts, like an ATM withdrawal. Never spending or income. */
-  suspend fun saveMove(id: UUID?, from: UUID, to: UUID, paise: Long, notes: String, at: Instant): UUID =
-    saveExpense(id, paise, ensureCategory(MOVE_CATEGORY, "transfer"), null, null, notes, at, from, type = TransactionType.TRANSFER, toAccountId = to)
+  suspend fun saveMove(id: UUID?, from: UUID, to: UUID, paise: Long, notes: String, at: Instant, captureEventId: UUID? = null): UUID =
+    saveExpense(id, paise, ensureCategory(MOVE_CATEGORY, "transfer"), null, null, notes, at, from, type = TransactionType.TRANSFER, toAccountId = to, captureEventId = captureEventId)
 
   /**
    * The owner counted the cash. Missing money was spent without a log, so it becomes an expense.
@@ -492,6 +501,7 @@ class FinanceRepository(
       tags = (this["tags"] as? JsonArray)?.map { it.jsonPrimitive.content } ?: emptyList(),
       spentAt = spent, createdAt = time(str("created_at")) ?: spent, updatedAt = time(str("updated_at")) ?: spent,
       deletedAt = null, syncStatus = SyncStatus.SYNCED, toAccountId = uuid("to_account_id"),
+      captureEventId = uuid("capture_event_id"), needsReview = str("needs_review") == "true",
     )
   }
 
@@ -575,6 +585,9 @@ class FinanceRepository(
       put("type", e.type.name.lowercase())
       put("to_account_id", e.toAccountId?.toString())
       if (withAccount) put("account_id", e.accountId?.toString())
+      // Only sent when set, so a hand typed row never depends on the capture columns.
+      e.captureEventId?.let { put("capture_event_id", it.toString()) }
+      if (e.needsReview) put("needs_review", true)
     }
 
     fun tagsFrom(notes: String): List<String> =

@@ -11,6 +11,9 @@ data class MonthInOut(val month: YearMonth, val inPaise: Long, val outPaise: Lon
   val rate: Int? get() = if (inPaise == 0L) null else (saved * 100 / inPaise).toInt()
 }
 
+/** Income that is earnings. Money a friend paid back (tag "paidback") moves the balance but is left out. */
+fun isEarning(e: ExpenseEntity) = e.type == TransactionType.INCOME && "paidback" !in e.tags
+
 object InOut {
   /** The last `count` months, oldest first. Transfers move money between own accounts, so they count nowhere. */
   fun months(rows: List<ExpenseEntity>, last: YearMonth, count: Int = 6, zone: ZoneId): List<MonthInOut> {
@@ -18,7 +21,7 @@ object InOut {
     return (count - 1 downTo 0).map { back ->
       val m = last.minusMonths(back.toLong())
       val list = byMonth[m].orEmpty()
-      MonthInOut(m, list.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }, list.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount })
+      MonthInOut(m, list.filter(::isEarning).sumOf { it.amount }, list.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount })
     }
   }
 }

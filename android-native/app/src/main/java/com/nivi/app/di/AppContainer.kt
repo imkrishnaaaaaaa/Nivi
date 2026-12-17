@@ -21,4 +21,5 @@ class AppContainer(private val context: Context) {
   val nav by lazy { com.nivi.app.data.NavStore(context) }
   val logos by lazy { com.nivi.app.data.LogoStore(context, supabase, sessionStore, com.nivi.app.ui.components.BANK_LOGOS) }
   val finance by lazy { FinanceRepository(localDatabase, supabase, sessionStore, scope, money) }
+  val captures by lazy { com.nivi.app.capture.Captures(context, localDatabase, sessionStore, finance) }
 }

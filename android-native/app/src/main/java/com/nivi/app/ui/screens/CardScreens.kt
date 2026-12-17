@@ -148,11 +148,10 @@ fun CardBenefitsSheet(card: AccountEntity, start: Benefits, toast: ToastState, o
     dismissButton = { TextButton({ askDiscard = false; scope.launch { sheet.show() } }) { Text("Keep editing", color = c.brand) } },
   )
 
-  ModalBottomSheet({ if (dirty) askDiscard = true else onClose() }, sheetState = sheet, containerColor = c.surface,
-    shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)) {
+  com.nivi.app.ui.components.NiviSheet({ if (dirty) askDiscard = true else onClose() }, sheet) { top, scroll ->
     Box(Modifier.fillMaxWidth()) {
-      Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.lg)) {
-        Text("${card.name} benefits", style = NiviType.title, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
+      Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(scroll).padding(top = top).padding(bottom = Space.lg)) {
+        Text("${card.name} benefits", style = NiviType.sheetTitle, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
         Text("Copy them from your bank's card page. Banks change offers often, so check once in a while.",
           style = NiviType.caption, color = c.text2, modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.xs))
         FieldLabel("Network")

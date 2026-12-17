@@ -21,6 +21,8 @@ object SmsParser {
   private val accountHint = Regex("\\b(a/?c|acct|account|card|ending|xx\\d{2,}|upi|vpa|ref|txn)\\b|\\*{2,}\\d{2,}|x{2,}\\d{2,}", RegexOption.IGNORE_CASE)
   private val promoRegex = Regex("\\b(cashback|offer|win|voucher|coupon|discount|reward|get up to|on your next|apply now|pre-approved|limited period)\\b", RegexOption.IGNORE_CASE)
   private val dateRegex = Regex("(\\d{2}/\\d{2}/\\d{4})")
+  // "A/c XX1234", "Card ending 4321", "**1234". Matched against the last digits of the person's own accounts.
+  private val last4Regex = Regex("(?:x{2,}|\\*{2,}|ending\\s*(?:in\\s*)?|a/?c\\s*(?:no\\.?\\s*)?)(\\d{3,4})\\b", RegexOption.IGNORE_CASE)
 
   private val knownSenders = listOf(
     "HDFC", "ICICI", "SBI", "AXIS", "KOTAK", "IDFC", "INDUSIND",
@@ -44,7 +46,8 @@ object SmsParser {
     // Known bank/UPI sender is trustworthy. Unknown sender is a guess.
     val confidence = if (isKnownSender) 0.8f else 0.3f
 
-    return SmsParseResult(amount = amountPaise, merchant = merchant, date = date, confidence = confidence, direction = direction(body))
+    val last4 = last4Regex.find(body)?.groupValues?.get(1)
+    return SmsParseResult(amount = amountPaise, merchant = merchant, date = date, confidence = confidence, direction = direction(body), last4 = last4)
   }
 
   // The word that comes first wins, so "debited ... Cr balance" stays a debit.
@@ -72,7 +75,7 @@ object SmsParser {
     var merchant = match.groupValues[1].trim()
     // Stop where the message moves on: a sentence end, "via", "on <date>", "ref", "avl bal".
     val lower = merchant.lowercase()
-    val stopIndex = (listOf(". ", " via ", " transaction ", " on ", " ref", " avl", " upi", " info").map { lower.indexOf(it) } +
+    val stopIndex = (listOf(". ", " via ", " transaction ", " on ", " ref", " avl", " upi", " info", " successfully", " using").map { lower.indexOf(it) } +
       (if (lower.endsWith(".")) listOf(lower.length - 1) else emptyList())).filter { it > 0 }.minOrNull()
     if (stopIndex != null) merchant = merchant.substring(0, stopIndex)
     return merchant.trim().takeIf { it.isNotBlank() }
@@ -85,6 +88,7 @@ data class SmsParseResult(
   val date: String?,
   val confidence: Float,
   val direction: Direction = Direction.UNKNOWN,
+  val last4: String? = null,
 )
 
 /** Money out of the account, money in, or not said in the message. */

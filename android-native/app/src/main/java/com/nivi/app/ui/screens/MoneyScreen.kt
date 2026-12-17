@@ -211,8 +211,10 @@ fun MoneyScreen(
               if (a.balanceAt == null && a.openingBalance == 0L) {
                 com.nivi.app.ui.components.ActionPill(if (isCard) "Set amount owed" else "Set balance")
               } else {
-                Text((if (balance < 0) "-" else "") + money(kotlin.math.abs(balance)), style = NiviType.money,
-                  color = if (!isCard && balance < 0) c.danger else c.text1)
+                val ink = if (!isCard && balance < 0) c.danger else c.text1
+                // Rolls when a save changes it. Rolling digits cannot shrink, so with large text the amount shrinks to fit instead.
+                if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f) com.nivi.app.ui.components.RollingMoney(balance, NiviType.money, color = ink, whole = false)
+                else com.nivi.app.ui.theme.FitText(money(balance), NiviType.money, ink)
                 Text(if (isCard) "owed, update" else "balance, update", style = NiviType.caption, color = c.text2)
               }
             }
@@ -445,10 +447,9 @@ fun AccountSheet(existing: AccountEntity?, toast: ToastState, onClose: () -> Uni
   val newId = remember { UUID.randomUUID() }
   var busy by remember { mutableStateOf(false) }
 
-  ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.surface,
-    shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)) {
-    Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.lg)) {
-      Text(if (a == null) "Add account" else "Edit account", style = NiviType.title, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
+  com.nivi.app.ui.components.NiviSheet(onClose, rememberModalBottomSheetState(skipPartiallyExpanded = true)) { top, scroll ->
+    Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(scroll).padding(top = top).padding(bottom = Space.lg)) {
+      Text(if (a == null) "Add account" else "Edit account", style = NiviType.sheetTitle, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
       FieldLabel("Type", required = true)
       ChipRail(TYPES, { it == type }, { it.label() }, { type = it })
       Text(
@@ -526,10 +527,9 @@ fun ScoreSheet(existing: CreditScoreEntity?, toast: ToastState, onClose: () -> U
   val n = score.toIntOrNull()
   val ok = n != null && n in 300..900
   var busy by remember { mutableStateOf(false) }
-  ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.surface,
-    shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)) {
-    Column(Modifier.navigationBarsPadding().imePadding().padding(bottom = Space.lg)) {
-      Text(if (existing == null) "Add credit score" else "Edit credit score", style = NiviType.title, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
+  com.nivi.app.ui.components.NiviSheet(onClose, rememberModalBottomSheetState(skipPartiallyExpanded = true)) { top, _ ->
+    Column(Modifier.navigationBarsPadding().imePadding().padding(top = top).padding(bottom = Space.lg)) {
+      Text(if (existing == null) "Add credit score" else "Edit credit score", style = NiviType.sheetTitle, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
       FieldLabel("Score", required = true)
       InputBox(score, { score = it.filter(Char::isDigit).take(3) }, "Between 300 and 900", Modifier.padding(horizontal = Space.lg), number = true)
       FieldLabel("Bureau")

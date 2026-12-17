@@ -8,6 +8,18 @@
          Play Protect blocks sideloaded apps that ask for them. CI fails if they come back here. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Lets Nivi read what the capture helper caught. Signature level, so only the helper signed with
+         Nivi's key can hand it over. Declared here too, because Nivi is often installed before the helper,
+         and Android does not grant a permission that no installed app has declared. -->
+    <permission
+        android:name="com.nivi.permission.READ_CAPTURES"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.nivi.permission.READ_CAPTURES" />
+
+    <queries>
+        <package android:name="com.nivi.capture" />
+    </queries>
+
 
     <application
         android:name=".NiviApplication"
@@ -41,6 +53,16 @@
                 <data android:scheme="com.nivi.app" android:host="auth" android:path="/callback" />
             </intent-filter>
         </activity>
+
+        <!-- The helper's "new message" signal. Only an app with the same signature may send it. -->
+        <receiver
+            android:name=".capture.CaptureSignalReceiver"
+            android:exported="true"
+            android:permission="com.nivi.permission.READ_CAPTURES">
+            <intent-filter>
+                <action android:name="com.nivi.capture.NEW" />
+            </intent-filter>
+        </receiver>
 
         <meta-data
             android:name="android.app.lib_name"
